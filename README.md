@@ -55,6 +55,20 @@ Para receber notificações instantâneas e animações quando o **Claude Code**
 - **Sistema**: CPU, RAM, discos e status de bateria Win32.
 - **100% Modular**: escolha o que aparece no entalhe reduzido, quais abas e sub-recursos ficam visíveis, qual aba abre por padrão, opacidade, tema e tamanho da ilha.
 
+## Release Notes / Histórico de Versões
+
+Confira o histórico detalhado de todas as versões em [`RELEASE_NOTES.md`](RELEASE_NOTES.md) ou na aba [Releases](https://github.com/icexsilent/IcexIsland/releases):
+
+| Versão | Destaques | Link |
+| :--- | :--- | :--- |
+| **v0.4.1** | Aba Mídia focada em *somente mídia* por padrão + chips rápidos `+ Lo-fi` / `+ Letras` | [Release v0.4.1](https://github.com/icexsilent/IcexIsland/releases/tag/v0.4.1) |
+| **v0.4.0** | Módulo unificado **Agenda** (Clima + Calendário + Compromissos `.ics`) estilo iPhone/Mac | [Release v0.4.0](https://github.com/icexsilent/IcexIsland/releases/tag/v0.4.0) |
+| **v0.3.1** | Formato **Entalhe (iPhone)** padrão, tamanhos menores (`Mini`/`Compacto`) e guia Claude Code | [Release v0.3.1](https://github.com/icexsilent/IcexIsland/releases/tag/v0.3.1) |
+| **v0.3.0** | Central de **Configurações Modular** (`Módulos`, `Pílula`, `Ilha`, `Padrões`) | [`RELEASE_NOTES.md#v030`](RELEASE_NOTES.md#v030--central-modular-de-configurações) |
+| **v0.2.1** | Correção ao clicar no Desktop, auto-ocultamento no topo central e letras opcionais | [`RELEASE_NOTES.md#v021`](RELEASE_NOTES.md#v021--correção-da-área-de-trabalho-auto-ocultar-no-topo-e-letras-opcionais) |
+| **v0.2.0** | Saúde (Hidratação/Olhos/Alongamento), Clipboard, Desktop Undo, Ditado, Lo-fi e `/permission` | [`RELEASE_NOTES.md#v020`](RELEASE_NOTES.md#v020--suite-completa-de-produtividade-saúde-e-utilitários-nativos) |
+| **v0.1.0** | Fundação Tauri v2 + React, Mascote Icex, SMTC/WASAPI, Pomodoro, Sistema e Agentes IA | [`RELEASE_NOTES.md#v010`](RELEASE_NOTES.md#v010--fundação-do-projeto-base-inicial-pré-git) |
+
 ## Desenvolvimento e Build (Windows PowerShell)
 
 ```powershell
