@@ -4,6 +4,19 @@ Histórico completo de versões, melhorias e correções do **IcexIsland** (Dyna
 
 ---
 
+## v0.6.0 — Auto-Updater 1-Clique via GitHub Releases & Repositório Público
+- **Data:** 11/12/2026
+- **GitHub Release:** [v0.6.0](https://github.com/icexsilent/IcexIsland/releases/tag/v0.6.0) · [`IcexIsland-0.6.0-setup.exe`](releases/IcexIsland-0.6.0-setup.exe)
+
+### Novidades e Melhorias
+- **Sistema de Atualização Automática (`updater.rs`):**
+  - Consulta diretamente a API pública do GitHub Releases (`icexsilent/IcexIsland`) com comparação semântica de versão (`semver`) e verificação de integridade PE (`MZ`) antes da instalação.
+  - **Atualização com 1 clique:** baixa o instalador `.exe` da versão mais recente com barra de progresso em tempo real, aplica a atualização silenciosamente (`/S`) e reinicia o **IcexIsland** automaticamente.
+  - **Notificação discreta & Bandeja:** verificação automática opcional ao iniciar (`auto_check_updates`), indicador pulsante verde no ícone de Configurações quando houver nova versão, banner rápido nas Configurações e atalho direto **"Verificar atualizações"** no menu da bandeja do sistema.
+- **Repositório Público:** `https://github.com/icexsilent/IcexIsland` tornado público para permitir download direto de atualizações pelo app sem necessidade de token.
+
+---
+
 ## v0.5.0 — Módulo Dedicado Desktop (Modo Clean, Alfabética e Pastas)
 - **Data:** 11/12/2026
 - **GitHub Release:** [v0.5.0](https://github.com/icexsilent/IcexIsland/releases/tag/v0.5.0) · [`IcexIsland-0.5.0-setup.exe`](releases/IcexIsland-0.5.0-setup.exe) (`3,36 MB`)

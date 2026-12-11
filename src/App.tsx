@@ -29,6 +29,8 @@ import {
   PomodoroState,
   ReminderItem,
   SystemStats,
+  UpdateInfo,
+  UpdateProgress,
   VolumeInfo,
   WeatherData,
   WellnessAlert,
@@ -142,6 +144,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   pomodoro_long_min: 15,
   sound_enabled: true,
   start_with_windows: false,
+  auto_check_updates: true,
   water_goal_cups: 8,
   water_cup_ml: 250,
   water_reminder_enabled: true,
@@ -215,6 +218,14 @@ export function App() {
   const [celebrating, setCelebrating] = useState(false);
   const [dictationListening, setDictationListening] = useState(false);
 
+  const [appVersion, setAppVersion] = useState("0.6.0");
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [openDefaultsSignal, setOpenDefaultsSignal] = useState(0);
+
   const [clockStr, setClockStr] = useState(() =>
     new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
   );
@@ -243,6 +254,42 @@ export function App() {
     setIsSleeping(false);
   }, []);
 
+  const handleCheckForUpdates = useCallback(async (silent = false) => {
+    setUpdateChecking(true);
+    if (!silent) setUpdateError(null);
+    try {
+      const info = await invoke<UpdateInfo>("check_for_updates");
+      setUpdateInfo(info);
+      setUpdateError(null);
+    } catch (err) {
+      if (!silent) {
+        setUpdateError(String(err));
+      }
+    } finally {
+      setUpdateChecking(false);
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!updateInfo?.download_url) {
+      setUpdateError("Instalador .exe não encontrado nesta release do GitHub.");
+      return;
+    }
+    setUpdateInstalling(true);
+    setUpdateError(null);
+    setUpdateProgress({ downloaded: 0, total: 0, percent: 0, stage: "downloading" });
+    try {
+      await invoke("download_and_install_update", {
+        downloadUrl: updateInfo.download_url,
+        version: updateInfo.latest_version,
+      });
+    } catch (err) {
+      setUpdateError(String(err));
+      setUpdateInstalling(false);
+      setUpdateProgress(null);
+    }
+  }, [updateInfo]);
+
   // Tecla Escape recolhe a ilha
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
@@ -259,7 +306,7 @@ export function App() {
     let mounted = true;
     (async () => {
       try {
-        const [saved, autostart, mons, initMedia, initVol, initAgents, initPerms] =
+        const [saved, autostart, mons, initMedia, initVol, initAgents, initPerms, ver] =
           await Promise.all([
             invoke<PersistedData>("load_app_data"),
             invoke<boolean>("get_autostart").catch(() => false),
@@ -268,8 +315,10 @@ export function App() {
             invoke<VolumeInfo>("get_volume").catch(() => ({ level: 50, muted: false })),
             invoke<AiAgentInfo[]>("get_ai_agents").catch(() => []),
             invoke<PermissionRequest[]>("get_pending_permissions").catch(() => []),
+            invoke<string>("get_app_version").catch(() => "0.6.0"),
           ]);
         if (!mounted) return;
+        setAppVersion(ver);
         const mergedSettings = {
           ...DEFAULT_SETTINGS,
           ...saved.settings,
@@ -512,6 +561,22 @@ export function App() {
       })
     );
 
+    unlisteners.push(
+      listen("tray-check-updates", () => {
+        touchInteraction();
+        setActiveTab("settings");
+        setOpenDefaultsSignal((n) => n + 1);
+        setExpanded(true);
+        void handleCheckForUpdates(false);
+      })
+    );
+
+    unlisteners.push(
+      listen<UpdateProgress>("update-download-progress", (ev) => {
+        setUpdateProgress(ev.payload);
+      })
+    );
+
     return () => {
       unlisteners.forEach((p) => {
         void p.then((unlisten) => unlisten());
@@ -522,7 +587,17 @@ export function App() {
     data.settings.clipboard_monitor_enabled,
     touchInteraction,
     triggerCelebrate,
+    handleCheckForUpdates,
   ]);
+
+  // Verificação automática silenciosa ao iniciar (se habilitada)
+  useEffect(() => {
+    if (!loaded || !data.settings.auto_check_updates) return;
+    const t = window.setTimeout(() => {
+      void handleCheckForUpdates(true);
+    }, 8000);
+    return () => window.clearTimeout(t);
+  }, [loaded, data.settings.auto_check_updates, handleCheckForUpdates]);
 
   // Busca letras automaticamente apenas se o usuário tiver habilitado letras
   useEffect(() => {
@@ -1136,14 +1211,21 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("settings")}
-                  className={`p-1.5 rounded-full cursor-pointer transition-colors ${
+                  className={`relative p-1.5 rounded-full cursor-pointer transition-colors ${
                     activeTab === "settings"
                       ? "bg-sky-400/22 text-sky-200"
                       : "text-slate-400 hover:text-white hover:bg-white/10"
                   }`}
-                  title="Configurações"
+                  title={
+                    updateInfo?.has_update
+                      ? `Configurações • Nova versão v${updateInfo.latest_version} disponível`
+                      : "Configurações"
+                  }
                 >
                   <Settings className="w-3.5 h-3.5" />
+                  {updateInfo?.has_update && (
+                    <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1337,6 +1419,15 @@ export function App() {
                 <SettingsTab
                   settings={data.settings}
                   monitors={monitors}
+                  appVersion={appVersion}
+                  updateInfo={updateInfo}
+                  updateChecking={updateChecking}
+                  updateInstalling={updateInstalling}
+                  updateProgress={updateProgress}
+                  updateError={updateError}
+                  openDefaultsSignal={openDefaultsSignal}
+                  onCheckForUpdates={() => void handleCheckForUpdates(false)}
+                  onInstallUpdate={() => void handleInstallUpdate()}
                   onUpdateSettings={(patch) =>
                     setData((prev) => ({
                       ...prev,

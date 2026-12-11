@@ -3,6 +3,7 @@ mod media;
 mod state;
 mod system;
 mod tools;
+mod updater;
 
 use agents::{spawn_webhook_server, AgentsMonitor};
 use media::{query_media_sync, query_volume_sync, MediaCache, MediaInfo, VolumeInfo};
@@ -390,10 +391,15 @@ fn setup_tray(app: &AppHandle, flags: Arc<IslandFlags>) -> tauri::Result<()> {
         MenuItem::with_id(app, "toggle_visible", "Mostrar / Ocultar", true, None::<&str>)?;
     let open_settings =
         MenuItem::with_id(app, "open_settings", "Configurações", true, None::<&str>)?;
+    let check_updates =
+        MenuItem::with_id(app, "check_updates", "Verificar atualizações", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Sair do IcexIsland", true, None::<&str>)?;
 
-    let menu = Menu::with_items(app, &[&toggle_expand, &toggle_visible, &open_settings, &sep, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[&toggle_expand, &toggle_visible, &open_settings, &check_updates, &sep, &quit],
+    )?;
 
     let mut builder = TrayIconBuilder::new()
         .menu(&menu)
@@ -436,6 +442,14 @@ fn setup_tray(app: &AppHandle, flags: Arc<IslandFlags>) -> tauri::Result<()> {
                     let _ = win.show();
                 }
                 let _ = app_handle.emit("tray-open-settings", ());
+            }
+            "check_updates" => {
+                if let Some(win) = app_handle.get_webview_window("main") {
+                    menu_flags.manual_hidden.store(false, Ordering::Relaxed);
+                    menu_flags.tray_reveal_trigger.store(true, Ordering::Relaxed);
+                    let _ = win.show();
+                }
+                let _ = app_handle.emit("tray-check-updates", ());
             }
             "quit" => {
                 app_handle.exit(0);
@@ -510,6 +524,9 @@ pub fn run() {
             tools::sort_desktop_icons,
             tools::set_desktop_layout_flag,
             tools::archive_desktop_clean,
+            updater::get_app_version,
+            updater::check_for_updates,
+            updater::download_and_install_update,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

@@ -64,6 +64,7 @@ export interface AppSettings {
   pomodoro_long_min: number;
   sound_enabled: boolean;
   start_with_windows: boolean;
+  auto_check_updates: boolean;
   water_goal_cups: number;
   water_cup_ml: number;
   water_reminder_enabled: boolean;
@@ -250,6 +251,26 @@ export interface DesktopState {
   icons_visible: boolean;
   auto_arrange: boolean;
   snap_to_grid: boolean;
+}
+
+export interface UpdateInfo {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  release_name: string;
+  release_notes: string;
+  release_url: string;
+  download_url: string | null;
+  asset_name: string | null;
+  asset_size: number | null;
+  published_at: string | null;
+}
+
+export interface UpdateProgress {
+  downloaded: number;
+  total: number;
+  percent: number;
+  stage: "downloading" | "installing" | string;
 }
 
 export type WellnessAlert =

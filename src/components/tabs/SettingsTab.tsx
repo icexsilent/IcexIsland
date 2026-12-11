@@ -1,12 +1,16 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  ArrowDownToLine,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   LayoutGrid,
   MapPin,
   Palette,
   Power,
+  RefreshCw,
   RotateCcw,
   Search,
   Sliders,
@@ -20,11 +24,22 @@ import {
   ExpandedSize,
   IslandTab,
   MonitorInfo,
+  UpdateInfo,
+  UpdateProgress,
 } from "../../types";
 
 interface SettingsTabProps {
   settings: AppSettings;
   monitors: MonitorInfo[];
+  appVersion: string;
+  updateInfo: UpdateInfo | null;
+  updateChecking: boolean;
+  updateInstalling: boolean;
+  updateProgress: UpdateProgress | null;
+  updateError: string | null;
+  openDefaultsSignal: number;
+  onCheckForUpdates: () => void;
+  onInstallUpdate: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onResetDefaults: () => void;
 }
@@ -49,10 +64,25 @@ const EXPANDED_SIZES: { id: ExpandedSize; label: string; hint: string }[] = [
 export const SettingsTab: React.FC<SettingsTabProps> = ({
   settings,
   monitors,
+  appVersion,
+  updateInfo,
+  updateChecking,
+  updateInstalling,
+  updateProgress,
+  updateError,
+  openDefaultsSignal,
+  onCheckForUpdates,
+  onInstallUpdate,
   onUpdateSettings,
   onResetDefaults,
 }) => {
   const [sub, setSub] = useState<SettingsSubTab>("modules");
+
+  useEffect(() => {
+    if (openDefaultsSignal > 0) {
+      setSub("defaults");
+    }
+  }, [openDefaultsSignal]);
   const [openSection, setOpenSection] = useState<string | null>("media");
   const [cityQuery, setCityQuery] = useState("");
   const [cityResults, setCityResults] = useState<CitySearchResult[]>([]);
@@ -155,6 +185,30 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           );
         })}
       </div>
+
+      {/* Banner compacto quando há nova versão disponível */}
+      {updateInfo?.has_update && sub !== "defaults" && (
+        <div className="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-between gap-2">
+          <div className="min-w-0 text-[10.5px] text-emerald-100 truncate">
+            <strong>v{updateInfo.latest_version}</strong> disponível no GitHub
+          </div>
+          <button
+            type="button"
+            disabled={updateInstalling || !updateInfo.download_url}
+            onClick={onInstallUpdate}
+            className="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 text-slate-950 text-[10px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <ArrowDownToLine className="w-3 h-3" />
+            <span>
+              {updateInstalling
+                ? updateProgress?.stage === "installing"
+                  ? "Instalando..."
+                  : `${updateProgress?.percent ?? 0}%`
+                : "Atualizar"}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Conteúdo rolável */}
       <div className="flex-1 min-h-0 overflow-y-auto icex-scroll pr-1 flex flex-col gap-2">
@@ -559,6 +613,107 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
         {sub === "defaults" && (
           <>
+            {/* Atualizações (GitHub Releases) */}
+            <div className="p-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] uppercase tracking-wider text-sky-300/80 font-semibold">
+                  Atualizações (GitHub)
+                </div>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/8 text-slate-300 font-mono">
+                  v{appVersion}
+                </span>
+              </div>
+
+              {renderToggle("auto_check_updates", "Verificar atualizações ao iniciar")}
+
+              {updateError && (
+                <div className="text-[10.5px] text-rose-200 bg-rose-500/15 border border-rose-400/25 rounded-xl px-2.5 py-1.5">
+                  {updateError}
+                </div>
+              )}
+
+              {updateInfo?.has_update ? (
+                <div className="p-2 rounded-xl bg-emerald-500/12 border border-emerald-400/25 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-emerald-200">
+                      Nova versão v{updateInfo.latest_version} disponível!
+                    </span>
+                    {updateInfo.asset_size && (
+                      <span className="text-[9.5px] text-emerald-300/80">
+                        {(updateInfo.asset_size / 1_048_576).toFixed(2)} MB
+                      </span>
+                    )}
+                  </div>
+                  {updateInfo.release_notes && (
+                    <div className="text-[10px] text-slate-300 max-h-14 overflow-y-auto icex-scroll whitespace-pre-line leading-snug">
+                      {updateInfo.release_notes.trim()}
+                    </div>
+                  )}
+                  {updateInstalling && (
+                    <div className="flex flex-col gap-1">
+                      <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-400 transition-all duration-150"
+                          style={{ width: `${updateProgress?.percent ?? 0}%` }}
+                        />
+                      </div>
+                      <div className="text-[9.5px] text-emerald-200">
+                        {updateProgress?.stage === "installing"
+                          ? "Instalando e reiniciando IcexIsland..."
+                          : `Baixando instalador... ${updateProgress?.percent ?? 0}%`}
+                      </div>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={updateInstalling || !updateInfo.download_url}
+                    onClick={onInstallUpdate}
+                    className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 text-slate-950 text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowDownToLine className="w-3.5 h-3.5" />
+                    <span>
+                      {updateInstalling
+                        ? "Atualizando..."
+                        : `Baixar e Atualizar para v${updateInfo.latest_version}`}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                updateInfo && (
+                  <div className="text-[10.5px] text-emerald-300/90 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Você já está na versão mais recente (v{appVersion}).</span>
+                  </div>
+                )
+              )}
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  disabled={updateChecking || updateInstalling}
+                  onClick={onCheckForUpdates}
+                  className="py-1.5 px-2 rounded-xl bg-white/8 hover:bg-white/15 disabled:opacity-45 text-[11px] text-slate-100 font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3 h-3 ${updateChecking ? "animate-spin text-sky-300" : ""}`} />
+                  <span>{updateChecking ? "Verificando..." : "Verificar agora"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void invoke("open_external_url", {
+                      url:
+                        updateInfo?.release_url ||
+                        "https://github.com/icexsilent/IcexIsland/releases",
+                    })
+                  }
+                  className="py-1.5 px-2 rounded-xl bg-white/6 hover:bg-white/12 text-[11px] text-slate-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Releases</span>
+                </button>
+              </div>
+            </div>
+
             {/* Tempos padrão Pomodoro */}
             <div className="p-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex flex-col gap-2">
               <div className="text-[10px] uppercase tracking-wider text-sky-300/80 font-semibold">

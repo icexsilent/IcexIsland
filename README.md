@@ -1,11 +1,11 @@
-# IcexIsland v0.5.0
+# IcexIsland v0.6.0
 
 Dynamic Island pessoal e leve para Windows construída em **Tauri v2 (Rust)** + **React + TypeScript + Tailwind CSS**, com entalhe superior estilo iPhone, tamanhos configuráveis e mascote animado inspirado no projeto **IcexStream**.
 
 ## Download e Instalação (Windows 10/11 64-bit)
 
-1. Baixe o instalador na aba **Releases** (`v0.5.0`) ou diretamente em [`releases/IcexIsland-0.5.0-setup.exe`](releases/IcexIsland-0.5.0-setup.exe).
-2. Execute o `IcexIsland-0.5.0-setup.exe`.
+1. Baixe o instalador na aba **Releases** (`v0.6.0`) ou diretamente em [`releases/IcexIsland-0.6.0-setup.exe`](releases/IcexIsland-0.6.0-setup.exe).
+2. Execute o `IcexIsland-0.6.0-setup.exe`.
    > **Nota do Windows SmartScreen:** por ser um executável independente sem certificado comercial pago, o Windows pode mostrar *"O Windows protegeu o computador"*. Clique em **Mais informações** → **Executar assim mesmo**.
 3. Depois de instalado e aberto, encoste o mouse no **topo máximo central** da tela para revelar o entalhe e clique nele para expandir (ou use o ícone na bandeja do sistema).
 4. Clique na engrenagem (**Configurações**) para personalizar módulos, widgets da pílula/entalhe, tamanho estendido (**Mini / Compacto / Médio / Grande**), temas e comportamento de auto-ocultar.
@@ -55,6 +55,7 @@ Para receber notificações instantâneas e animações quando o **Claude Code**
 - **Ferramentas Nativas**: histórico da área de transferência (Win32) e ditado por voz (`pt-BR`).
 - **Sistema**: CPU, RAM, discos e status de bateria Win32.
 - **100% Modular**: escolha o que aparece no entalhe reduzido, quais abas e sub-recursos ficam visíveis, qual aba abre por padrão, opacidade, tema e tamanho da ilha.
+- **Auto-Updater via GitHub Releases**: verificação automática ao iniciar, notificação na ilha, menu na bandeja (*Verificar atualizações*) e download + instalação silenciosa com **1 clique** puxando diretamente da release mais recente do repositório público.
 
 ## Release Notes / Histórico de Versões
 
@@ -62,6 +63,7 @@ Confira o histórico detalhado de todas as versões em [`RELEASE_NOTES.md`](RELE
 
 | Versão | Destaques | Link |
 | :--- | :--- | :--- |
+| **v0.6.0** | **Auto-Updater com 1 clique** via GitHub Releases + repositório público | [Release v0.6.0](https://github.com/icexsilent/IcexIsland/releases/tag/v0.6.0) |
 | **v0.5.0** | Novo módulo dedicado **Desktop** (**Modo Clean**, **Alfabética A→Z / Z→A** sem pastas e **Pastas**) | [Release v0.5.0](https://github.com/icexsilent/IcexIsland/releases/tag/v0.5.0) |
 | **v0.4.2** | Entalhe (Notch) redesenhado em **SVG único contínuo** sem emenda lateral | [Release v0.4.2](https://github.com/icexsilent/IcexIsland/releases/tag/v0.4.2) |
 | **v0.4.1** | Aba Mídia focada em *somente mídia* por padrão + chips rápidos `+ Lo-fi` / `+ Letras` | [Release v0.4.1](https://github.com/icexsilent/IcexIsland/releases/tag/v0.4.1) |
