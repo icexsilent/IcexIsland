@@ -1,0 +1,1098 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import {
+  Activity,
+  Bot,
+  CheckSquare,
+  ChevronUp,
+  HeartPulse,
+  Music2,
+  Settings,
+  Wrench,
+} from "lucide-react";
+import {
+  AiAgentInfo,
+  AmbientMode,
+  AppSettings,
+  IslandTab,
+  LyricsResult,
+  MascotMood,
+  MediaInfo,
+  MeetingItem,
+  MonitorInfo,
+  PermissionRequest,
+  PersistedData,
+  PomodoroPhase,
+  PomodoroState,
+  ReminderItem,
+  SystemStats,
+  VolumeInfo,
+  WeatherData,
+  WellnessAlert,
+} from "./types";
+import { IcexMascot } from "./components/IcexMascot";
+import { CollapsedPill } from "./components/CollapsedPill";
+import { AgentToast, AlertBanner } from "./components/AlertBanner";
+import { MediaTab } from "./components/tabs/MediaTab";
+import { ProductivityTab } from "./components/tabs/ProductivityTab";
+import { WellnessTab } from "./components/tabs/WellnessTab";
+import { ToolsTab } from "./components/tabs/ToolsTab";
+import { SystemTab } from "./components/tabs/SystemTab";
+import { AgentsTab } from "./components/tabs/AgentsTab";
+import { SettingsTab } from "./components/tabs/SettingsTab";
+import {
+  playAgentDoneChime,
+  playPomodoroBell,
+  playReminderChime,
+} from "./utils/sound";
+import { setAmbientVolume, startAmbient, stopAmbient } from "./utils/ambientAudio";
+
+const STRETCH_TIPS = [
+  "Gire os ombros para trás 10 vezes e relaxe o pescoço.",
+  "Estique os punhos e dedos por 15 segundos.",
+  "Levante-se, estique os braços para cima e respire fundo.",
+  "Incline a cabeça suavemente para cada lado por 10 segundos.",
+];
+
+function todayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const DEFAULT_SETTINGS: AppSettings = {
+  show_mascot: true,
+  show_lyrics_in_pill: true,
+  hover_to_expand: false,
+  auto_hide_fullscreen: true,
+  monitor_index: 0,
+  top_offset: 6,
+  weather_city: "São Paulo",
+  weather_lat: -23.5505,
+  weather_lon: -46.6333,
+  pomodoro_focus_min: 25,
+  pomodoro_short_min: 5,
+  pomodoro_long_min: 15,
+  sound_enabled: true,
+  start_with_windows: false,
+  water_goal_cups: 8,
+  water_cup_ml: 250,
+  water_reminder_enabled: true,
+  water_reminder_min: 60,
+  eye_care_enabled: true,
+  eye_care_interval_min: 20,
+  stretch_enabled: true,
+  stretch_interval_min: 60,
+  clipboard_monitor_enabled: true,
+};
+
+const EMPTY_MEDIA: MediaInfo = {
+  has_media: false,
+  title: "",
+  artist: "",
+  album: "",
+  is_playing: false,
+  position_secs: 0,
+  duration_secs: 0,
+  thumbnail_base64: null,
+  app_id: "",
+  updated_at_ms: 0,
+};
+
+export function App() {
+  const islandRef = useRef<HTMLDivElement | null>(null);
+
+  const [expanded, setExpanded] = useState(false);
+  const [activeTab, setActiveTab] = useState<IslandTab>("media");
+  const [loaded, setLoaded] = useState(false);
+
+  const [data, setData] = useState<PersistedData>({
+    settings: DEFAULT_SETTINGS,
+    notes: [],
+    tasks: [],
+    reminders: [],
+    hydration: { date: todayKey(), cups: 0, last_drink_at: null },
+    meetings: [],
+    clipboard_history: [],
+  });
+
+  const [media, setMedia] = useState<MediaInfo>(EMPTY_MEDIA);
+  const [interpolatedPos, setInterpolatedPos] = useState(0);
+  const [lyrics, setLyrics] = useState<LyricsResult | null>(null);
+  const [lyricsLoading, setLyricsLoading] = useState(false);
+
+  const [ambientMode, setAmbientMode] = useState<AmbientMode>("lofi");
+  const [ambientPlaying, setAmbientPlaying] = useState(false);
+  const [ambientVolume, setAmbientVolState] = useState(0.35);
+
+  const [volume, setVolume] = useState<VolumeInfo>({ level: 50, muted: false });
+  const [showVolumeHud, setShowVolumeHud] = useState(false);
+  const volumeHudTimer = useRef<number | null>(null);
+
+  const [systemStats, setSystemStats] = useState<SystemStats | null>(null);
+  const [weather, setWeather] = useState<WeatherData | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
+  const [agents, setAgents] = useState<AiAgentInfo[]>([]);
+  const [pendingPermissions, setPendingPermissions] = useState<PermissionRequest[]>([]);
+
+  const [activeReminder, setActiveReminder] = useState<ReminderItem | null>(null);
+  const [activeMeeting, setActiveMeeting] = useState<MeetingItem | null>(null);
+  const [wellnessAlert, setWellnessAlert] = useState<WellnessAlert | null>(null);
+  const [agentToast, setAgentToast] = useState<AgentToast | null>(null);
+  const [celebrating, setCelebrating] = useState(false);
+  const [dictationListening, setDictationListening] = useState(false);
+
+  const [clockStr, setClockStr] = useState(() =>
+    new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+  );
+  const [lastInteractionMs, setLastInteractionMs] = useState(() => Date.now());
+  const [isSleeping, setIsSleeping] = useState(false);
+
+  const [nextWaterAt, setNextWaterAt] = useState(() => Date.now() + 60 * 60_000);
+  const [nextEyeAt, setNextEyeAt] = useState(() => Date.now() + 20 * 60_000);
+  const [nextStretchAt, setNextStretchAt] = useState(() => Date.now() + 60 * 60_000);
+  const [eyeCountdownMin, setEyeCountdownMin] = useState(20);
+
+  const [pomodoro, setPomodoro] = useState<PomodoroState>({
+    phase: "focus",
+    running: false,
+    remainingSecs: 25 * 60,
+    totalSecs: 25 * 60,
+  });
+
+  const triggerCelebrate = useCallback(() => {
+    setCelebrating(true);
+    window.setTimeout(() => setCelebrating(false), 3200);
+  }, []);
+
+  const touchInteraction = useCallback(() => {
+    setLastInteractionMs(Date.now());
+    setIsSleeping(false);
+  }, []);
+
+  // Tecla Escape recolhe a ilha
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && expanded) {
+        setExpanded(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
+
+  // Carrega estado persistido e dados iniciais
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const [saved, autostart, mons, initMedia, initVol, initAgents, initPerms] =
+          await Promise.all([
+            invoke<PersistedData>("load_app_data"),
+            invoke<boolean>("get_autostart").catch(() => false),
+            invoke<MonitorInfo[]>("list_monitors").catch(() => []),
+            invoke<MediaInfo>("get_media_state").catch(() => EMPTY_MEDIA),
+            invoke<VolumeInfo>("get_volume").catch(() => ({ level: 50, muted: false })),
+            invoke<AiAgentInfo[]>("get_ai_agents").catch(() => []),
+            invoke<PermissionRequest[]>("get_pending_permissions").catch(() => []),
+          ]);
+        if (!mounted) return;
+        const mergedSettings = {
+          ...DEFAULT_SETTINGS,
+          ...saved.settings,
+          start_with_windows: autostart,
+        };
+        const today = todayKey();
+        const hydration =
+          saved.hydration?.date === today
+            ? saved.hydration
+            : { date: today, cups: 0, last_drink_at: null };
+
+        setData({
+          ...saved,
+          settings: mergedSettings,
+          hydration,
+          meetings: saved.meetings ?? [],
+          clipboard_history: saved.clipboard_history ?? [],
+        });
+        setNextWaterAt(Date.now() + mergedSettings.water_reminder_min * 60_000);
+        setNextEyeAt(Date.now() + mergedSettings.eye_care_interval_min * 60_000);
+        setNextStretchAt(Date.now() + mergedSettings.stretch_interval_min * 60_000);
+        setPomodoro({
+          phase: "focus",
+          running: false,
+          remainingSecs: mergedSettings.pomodoro_focus_min * 60,
+          totalSecs: mergedSettings.pomodoro_focus_min * 60,
+        });
+        setMonitors(mons);
+        setMedia(initMedia);
+        setInterpolatedPos(initMedia.position_secs);
+        setVolume(initVol);
+        setAgents(initAgents);
+        setPendingPermissions(initPerms);
+      } finally {
+        if (mounted) setLoaded(true);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Salva estado persistido com debounce
+  useEffect(() => {
+    if (!loaded) return;
+    const t = window.setTimeout(() => {
+      void invoke("save_app_data", { data });
+    }, 350);
+    return () => window.clearTimeout(t);
+  }, [data, loaded]);
+
+  // Gerencia áudio ambiente Lo-fi
+  useEffect(() => {
+    if (ambientPlaying) {
+      startAmbient(ambientMode, ambientVolume);
+    } else {
+      stopAmbient();
+    }
+    return () => {
+      if (!ambientPlaying) stopAmbient();
+    };
+  }, [ambientPlaying, ambientMode]);
+
+  useEffect(() => {
+    setAmbientVolume(ambientVolume);
+  }, [ambientVolume]);
+
+  // Busca clima
+  const fetchWeatherNow = useCallback(async () => {
+    setWeatherLoading(true);
+    try {
+      const w = await invoke<WeatherData>("get_weather", {
+        lat: data.settings.weather_lat,
+        lon: data.settings.weather_lon,
+      });
+      setWeather(w);
+    } catch {
+      // ignora erro temporário
+    } finally {
+      setWeatherLoading(false);
+    }
+  }, [data.settings.weather_lat, data.settings.weather_lon]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    void fetchWeatherNow();
+    const id = window.setInterval(() => void fetchWeatherNow(), 15 * 60_000);
+    return () => window.clearInterval(id);
+  }, [loaded, fetchWeatherNow]);
+
+  // Estatísticas do sistema
+  useEffect(() => {
+    const loadStats = () => {
+      void invoke<SystemStats>("get_system_stats")
+        .then(setSystemStats)
+        .catch(() => {});
+    };
+    loadStats();
+    const id = window.setInterval(loadStats, expanded && activeTab === "system" ? 2000 : 5000);
+    return () => window.clearInterval(id);
+  }, [expanded, activeTab]);
+
+  // Listeners de eventos do backend Rust
+  useEffect(() => {
+    const unlisteners: Promise<() => void>[] = [];
+
+    unlisteners.push(
+      listen<MediaInfo>("media-update", (ev) => {
+        setMedia(ev.payload);
+        setInterpolatedPos(ev.payload.position_secs);
+      })
+    );
+
+    unlisteners.push(
+      listen<VolumeInfo>("volume-update", (ev) => {
+        setVolume({ level: ev.payload.level, muted: ev.payload.muted });
+        if (!ev.payload.initial) {
+          setShowVolumeHud(true);
+          if (volumeHudTimer.current) window.clearTimeout(volumeHudTimer.current);
+          volumeHudTimer.current = window.setTimeout(() => setShowVolumeHud(false), 2000);
+        }
+      })
+    );
+
+    unlisteners.push(
+      listen<AiAgentInfo[]>("agents-update", (ev) => {
+        setAgents(ev.payload);
+      })
+    );
+
+    unlisteners.push(
+      listen<AiAgentInfo>("agent-webhook-event", (ev) => {
+        const info = ev.payload;
+        if (info.status === "done" || info.status === "waiting" || info.status === "error") {
+          setAgentToast({
+            agentName: info.name,
+            message: info.message,
+            status: info.status,
+          });
+          if (info.status === "done") triggerCelebrate();
+          if (data.settings.sound_enabled) {
+            playAgentDoneChime();
+          }
+          window.setTimeout(() => {
+            setAgentToast((cur) => (cur?.agentName === info.name ? null : cur));
+          }, 6000);
+        }
+      })
+    );
+
+    unlisteners.push(
+      listen<PermissionRequest>("agent-permission-request", (ev) => {
+        setPendingPermissions((prev) =>
+          prev.some((p) => p.id === ev.payload.id) ? prev : [ev.payload, ...prev]
+        );
+        if (data.settings.sound_enabled) {
+          playReminderChime();
+        }
+      })
+    );
+
+    unlisteners.push(
+      listen<{ id: string }>("agent-permission-resolved", (ev) => {
+        setPendingPermissions((prev) => prev.filter((p) => p.id !== ev.payload.id));
+      })
+    );
+
+    unlisteners.push(
+      listen<string>("clipboard-update", (ev) => {
+        if (!data.settings.clipboard_monitor_enabled) return;
+        const text = ev.payload;
+        if (!text.trim()) return;
+        setData((prev) => {
+          const existing = prev.clipboard_history.find((c) => c.text === text);
+          const filtered = prev.clipboard_history.filter((c) => c.text !== text);
+          const item = {
+            id: existing?.id ?? crypto.randomUUID(),
+            text,
+            pinned: existing?.pinned ?? false,
+            copied_at: Date.now(),
+          };
+          const pinned = filtered.filter((c) => c.pinned);
+          const unpinned = filtered.filter((c) => !c.pinned);
+          const next = [item, ...pinned, ...unpinned].slice(0, 40);
+          return { ...prev, clipboard_history: next };
+        });
+      })
+    );
+
+    unlisteners.push(
+      listen("island-outside-click", () => {
+        setExpanded(false);
+      })
+    );
+
+    unlisteners.push(
+      listen("tray-toggle-expand", () => {
+        touchInteraction();
+        setExpanded((v) => !v);
+      })
+    );
+
+    unlisteners.push(
+      listen("tray-open-settings", () => {
+        touchInteraction();
+        setActiveTab("settings");
+        setExpanded(true);
+      })
+    );
+
+    return () => {
+      unlisteners.forEach((p) => {
+        void p.then((unlisten) => unlisten());
+      });
+    };
+  }, [
+    data.settings.sound_enabled,
+    data.settings.clipboard_monitor_enabled,
+    touchInteraction,
+    triggerCelebrate,
+  ]);
+
+  // Busca letras automaticamente
+  useEffect(() => {
+    if (!media.has_media || !media.title) {
+      setLyrics(null);
+      return;
+    }
+    let cancelled = false;
+    setLyricsLoading(true);
+    invoke<LyricsResult>("fetch_lyrics", {
+      artist: media.artist,
+      title: media.title,
+      album: media.album,
+      duration: media.duration_secs,
+    })
+      .then((res) => {
+        if (!cancelled) setLyrics(res);
+      })
+      .catch(() => {
+        if (!cancelled) setLyrics(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLyricsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [media.has_media, media.title, media.artist, media.album, media.duration_secs]);
+
+  // Interpolação de posição da música
+  useEffect(() => {
+    if (!media.has_media || !media.is_playing) return;
+    const id = window.setInterval(() => {
+      setInterpolatedPos((prev) => {
+        const next = prev + 0.25;
+        return media.duration_secs > 0 ? Math.min(next, media.duration_secs) : next;
+      });
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [media.has_media, media.is_playing, media.duration_secs]);
+
+  // Tick principal de 1s: relógio, meia-noite hidratação, lembretes, reuniões e bem-estar
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const nowMs = Date.now();
+      const now = new Date(nowMs);
+      setClockStr(now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+
+      // Reset diário da hidratação
+      const today = todayKey();
+      if (data.hydration.date !== today) {
+        setData((prev) => ({
+          ...prev,
+          hydration: { date: today, cups: 0, last_drink_at: null },
+        }));
+      }
+
+      if (nowMs - lastInteractionMs > 5 * 60_000) {
+        setIsSleeping(true);
+      }
+
+      // Lembretes vencidos
+      const due = data.reminders.find((r) => {
+        if (r.done) return false;
+        const target = r.snoozed_until ?? r.trigger_at;
+        return target <= nowMs;
+      });
+      if (due && (!activeReminder || activeReminder.id !== due.id)) {
+        setActiveReminder(due);
+        if (data.settings.sound_enabled) playReminderChime();
+      }
+
+      // Reuniões começando (<= 1 min)
+      const startingMeet = data.meetings.find(
+        (m) => !m.dismissed && m.start_at <= nowMs + 60_000 && m.start_at >= nowMs - 5 * 60_000
+      );
+      if (startingMeet && (!activeMeeting || activeMeeting.id !== startingMeet.id)) {
+        setActiveMeeting(startingMeet);
+        if (data.settings.sound_enabled) playReminderChime();
+      }
+
+      // Contagem do descanso de olhos (20-20-20)
+      setEyeCountdownMin(Math.max(1, Math.ceil((nextEyeAt - nowMs) / 60_000)));
+
+      if (wellnessAlert?.kind === "eye") {
+        setWellnessAlert((cur) => {
+          if (!cur || cur.kind !== "eye") return cur;
+          if (cur.remainingSecs <= 1) {
+            if (data.settings.sound_enabled) playPomodoroBell();
+            setNextEyeAt(nowMs + data.settings.eye_care_interval_min * 60_000);
+            triggerCelebrate();
+            return null;
+          }
+          return { kind: "eye", remainingSecs: cur.remainingSecs - 1 };
+        });
+      } else if (!wellnessAlert && !expanded) {
+        if (data.settings.eye_care_enabled && nowMs >= nextEyeAt) {
+          setWellnessAlert({ kind: "eye", remainingSecs: 20 });
+          if (data.settings.sound_enabled) playReminderChime();
+        } else if (data.settings.water_reminder_enabled && nowMs >= nextWaterAt) {
+          setWellnessAlert({ kind: "water" });
+          if (data.settings.sound_enabled) playReminderChime();
+        } else if (data.settings.stretch_enabled && nowMs >= nextStretchAt) {
+          const tip = STRETCH_TIPS[Math.floor(Math.random() * STRETCH_TIPS.length)];
+          setWellnessAlert({ kind: "stretch", tip });
+          if (data.settings.sound_enabled) playReminderChime();
+        }
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [
+    lastInteractionMs,
+    data.hydration.date,
+    data.reminders,
+    data.meetings,
+    data.settings.sound_enabled,
+    data.settings.eye_care_enabled,
+    data.settings.eye_care_interval_min,
+    data.settings.water_reminder_enabled,
+    data.settings.stretch_enabled,
+    activeReminder,
+    activeMeeting,
+    wellnessAlert,
+    expanded,
+    nextEyeAt,
+    nextWaterAt,
+    nextStretchAt,
+    triggerCelebrate,
+  ]);
+
+  // Timer do Pomodoro
+  useEffect(() => {
+    if (!pomodoro.running) return;
+    const id = window.setInterval(() => {
+      setPomodoro((prev) => {
+        if (!prev.running) return prev;
+        if (prev.remainingSecs <= 1) {
+          if (data.settings.sound_enabled) playPomodoroBell();
+          triggerCelebrate();
+          return { ...prev, running: false, remainingSecs: 0 };
+        }
+        return { ...prev, remainingSecs: prev.remainingSecs - 1 };
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [pomodoro.running, data.settings.sound_enabled, triggerCelebrate]);
+
+  const activeLyricIndex = useMemo(() => {
+    if (!lyrics || lyrics.synced.length === 0) return -1;
+    let idx = -1;
+    for (let i = 0; i < lyrics.synced.length; i++) {
+      if (lyrics.synced[i].time_secs <= interpolatedPos + 0.35) {
+        idx = i;
+      } else {
+        break;
+      }
+    }
+    return idx;
+  }, [lyrics, interpolatedPos]);
+
+  const currentLyricLine =
+    activeLyricIndex >= 0 && lyrics?.synced[activeLyricIndex]?.text
+      ? lyrics.synced[activeLyricIndex].text
+      : null;
+
+  const upcomingMeeting = useMemo(() => {
+    const now = Date.now();
+    return (
+      data.meetings.find(
+        (m) => !m.dismissed && m.start_at > now + 60_000 && m.start_at <= now + 10 * 60_000
+      ) ?? null
+    );
+  }, [data.meetings, clockStr]);
+
+  const mascotMood: MascotMood = useMemo(() => {
+    if (celebrating) return "celebrate";
+    if (pendingPermissions.length > 0 || activeReminder || activeMeeting) return "alert";
+    if (wellnessAlert?.kind === "water") return "hydrate";
+    if (wellnessAlert) return "alert";
+    if (pomodoro.running) return "focus";
+    if (agents.some((a) => a.status === "thinking")) return "ai";
+    if ((media.has_media && media.is_playing) || ambientPlaying) return "music";
+    if (isSleeping && !expanded) return "sleep";
+    return "idle";
+  }, [
+    celebrating,
+    pendingPermissions.length,
+    activeReminder,
+    activeMeeting,
+    wellnessAlert,
+    pomodoro.running,
+    agents,
+    media.has_media,
+    media.is_playing,
+    ambientPlaying,
+    isSleeping,
+    expanded,
+  ]);
+
+  const activePermission = pendingPermissions[0] ?? null;
+
+  // Hitbox dinâmica enviada para o Rust
+  useEffect(() => {
+    const el = islandRef.current;
+    if (!el) return;
+
+    const sendBounds = () => {
+      const rect = el.getBoundingClientRect();
+      void invoke("set_island_bounds", {
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height,
+        expanded,
+      });
+    };
+
+    sendBounds();
+    const ro = new ResizeObserver(sendBounds);
+    ro.observe(el);
+    const t = window.setTimeout(sendBounds, 380);
+
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(t);
+    };
+  }, [
+    expanded,
+    activePermission,
+    activeMeeting,
+    activeReminder,
+    wellnessAlert,
+    agentToast,
+    showVolumeHud,
+    dictationListening,
+    upcomingMeeting,
+    media.has_media,
+    media.is_playing,
+    ambientPlaying,
+    pomodoro.running,
+    agents,
+  ]);
+
+  const handleRespondPermission = (id: string, approved: boolean) => {
+    touchInteraction();
+    setPendingPermissions((prev) => prev.filter((p) => p.id !== id));
+    void invoke("respond_agent_permission", { id, approved });
+  };
+
+  const handleDrinkCup = () => {
+    touchInteraction();
+    setData((prev) => {
+      const nextCups = prev.hydration.cups + 1;
+      if (nextCups === prev.settings.water_goal_cups) {
+        triggerCelebrate();
+      }
+      return {
+        ...prev,
+        hydration: {
+          date: todayKey(),
+          cups: nextCups,
+          last_drink_at: Date.now(),
+        },
+      };
+    });
+    setNextWaterAt(Date.now() + data.settings.water_reminder_min * 60_000);
+    setWellnessAlert((cur) => (cur?.kind === "water" ? null : cur));
+  };
+
+  const handleCompleteReminder = (id: string) => {
+    touchInteraction();
+    setData((prev) => ({
+      ...prev,
+      reminders: prev.reminders.map((r) => {
+        if (r.id !== id) return r;
+        if (r.repeat_daily) {
+          return {
+            ...r,
+            trigger_at: r.trigger_at + 24 * 60 * 60_000,
+            snoozed_until: null,
+          };
+        }
+        return { ...r, done: true, snoozed_until: null };
+      }),
+    }));
+    setActiveReminder(null);
+  };
+
+  const handleSnoozeReminder = (id: string) => {
+    touchInteraction();
+    const snoozeTarget = Date.now() + 10 * 60_000;
+    setData((prev) => ({
+      ...prev,
+      reminders: prev.reminders.map((r) =>
+        r.id === id ? { ...r, snoozed_until: snoozeTarget } : r
+      ),
+    }));
+    setActiveReminder(null);
+  };
+
+  const handleSelectPomodoroPhase = (phase: PomodoroPhase, customMinutes?: number) => {
+    const mins =
+      customMinutes ??
+      (phase === "focus"
+        ? data.settings.pomodoro_focus_min
+        : phase === "short"
+          ? data.settings.pomodoro_short_min
+          : data.settings.pomodoro_long_min);
+    setPomodoro({
+      phase,
+      running: false,
+      remainingSecs: mins * 60,
+      totalSecs: mins * 60,
+    });
+  };
+
+  const hasBanner =
+    !expanded &&
+    (activePermission !== null ||
+      activeMeeting !== null ||
+      activeReminder !== null ||
+      wellnessAlert !== null ||
+      agentToast !== null);
+
+  const shellWidth = expanded
+    ? 476
+    : hasBanner
+      ? 392
+      : (media.has_media && media.is_playing) || upcomingMeeting
+        ? 320
+        : 262;
+
+  const shellHeight = expanded ? 432 : hasBanner ? 64 : 38;
+  const shellRadius = expanded ? 26 : hasBanner ? 22 : 9999;
+
+  const mainTabs: {
+    id: IslandTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: "media", label: "Mídia", icon: Music2 },
+    { id: "productivity", label: "Foco", icon: CheckSquare },
+    { id: "wellness", label: "Saúde", icon: HeartPulse },
+    { id: "tools", label: "Ferram.", icon: Wrench },
+    { id: "system", label: "Sistema", icon: Activity },
+    { id: "agents", label: "Agentes", icon: Bot },
+  ];
+
+  return (
+    <div className="w-screen h-screen flex justify-center items-start bg-transparent pointer-events-none">
+      <div
+        ref={islandRef}
+        onMouseDown={touchInteraction}
+        style={{
+          width: `${shellWidth}px`,
+          height: `${shellHeight}px`,
+          borderRadius: `${shellRadius}px`,
+        }}
+        className="icex-island-shell pointer-events-auto overflow-hidden flex flex-col"
+      >
+        {!expanded ? (
+          hasBanner ? (
+            <AlertBanner
+              permissionRequest={activePermission}
+              activeMeeting={activeMeeting}
+              reminder={activeReminder}
+              wellnessAlert={wellnessAlert}
+              agentToast={agentToast}
+              showMascot={data.settings.show_mascot}
+              onRespondPermission={handleRespondPermission}
+              onJoinMeeting={(m) => {
+                if (m.url) void invoke("open_external_url", { url: m.url });
+                setData((prev) => ({
+                  ...prev,
+                  meetings: prev.meetings.map((x) =>
+                    x.id === m.id ? { ...x, dismissed: true } : x
+                  ),
+                }));
+                setActiveMeeting(null);
+              }}
+              onDismissMeeting={(id) => {
+                setData((prev) => ({
+                  ...prev,
+                  meetings: prev.meetings.map((x) =>
+                    x.id === id ? { ...x, dismissed: true } : x
+                  ),
+                }));
+                setActiveMeeting(null);
+              }}
+              onCompleteReminder={handleCompleteReminder}
+              onSnoozeReminder={handleSnoozeReminder}
+              onDrinkWaterFromAlert={handleDrinkCup}
+              onSnoozeWaterAlert={() => {
+                setNextWaterAt(Date.now() + 15 * 60_000);
+                setWellnessAlert(null);
+              }}
+              onCompleteEyeBreak={() => {
+                setNextEyeAt(Date.now() + data.settings.eye_care_interval_min * 60_000);
+                setWellnessAlert(null);
+              }}
+              onCompleteStretch={() => {
+                setNextStretchAt(Date.now() + data.settings.stretch_interval_min * 60_000);
+                setWellnessAlert(null);
+              }}
+              onSnoozeStretch={() => {
+                setNextStretchAt(Date.now() + 15 * 60_000);
+                setWellnessAlert(null);
+              }}
+              onDismissAgentToast={() => setAgentToast(null)}
+            />
+          ) : (
+            <CollapsedPill
+              mood={mascotMood}
+              showMascot={data.settings.show_mascot}
+              showLyricsInPill={data.settings.show_lyrics_in_pill}
+              media={media}
+              currentLyricLine={currentLyricLine}
+              ambientPlaying={ambientPlaying}
+              ambientMode={ambientMode}
+              volume={volume}
+              showVolumeHud={showVolumeHud}
+              dictationListening={dictationListening}
+              upcomingMeeting={upcomingMeeting}
+              pomodoro={pomodoro}
+              agents={agents}
+              hydration={data.hydration}
+              waterGoal={data.settings.water_goal_cups}
+              systemStats={systemStats}
+              weather={weather}
+              clockStr={clockStr}
+              onExpand={() => {
+                touchInteraction();
+                setExpanded(true);
+              }}
+              onHoverEnter={() => {
+                touchInteraction();
+                if (data.settings.hover_to_expand) {
+                  setExpanded(true);
+                }
+              }}
+            />
+          )
+        ) : (
+          <div className="w-full h-full p-3 flex flex-col gap-2.5">
+            {/* Cabeçalho da Ilha Expandida */}
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
+                {data.settings.show_mascot && <IcexMascot mood={mascotMood} size={20} />}
+                <span className="text-[11.5px] font-bold tracking-tight text-white">
+                  Icex<span className="text-sky-300">Island</span>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-0.5">
+                {mainTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  const hasBadge = tab.id === "agents" && pendingPermissions.length > 0;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`relative px-1.5 py-1 rounded-full text-[10px] font-medium flex items-center gap-1 cursor-pointer transition-colors ${
+                        active
+                          ? "bg-sky-400/22 text-sky-200 border border-sky-300/30"
+                          : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
+                      }`}
+                      title={tab.label}
+                    >
+                      <Icon className="w-3 h-3 shrink-0" />
+                      <span>{tab.label}</span>
+                      {hasBadge && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                      )}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("settings")}
+                  className={`p-1.5 rounded-full cursor-pointer transition-colors ${
+                    activeTab === "settings"
+                      ? "bg-sky-400/22 text-sky-200"
+                      : "text-slate-400 hover:text-white hover:bg-white/10"
+                  }`}
+                  title="Configurações"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(false)}
+                  className="p-1.5 rounded-full hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer"
+                  title="Recolher (Esc)"
+                >
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Conteúdo */}
+            <div className="flex-1 min-h-0">
+              {activeTab === "media" && (
+                <MediaTab
+                  media={media}
+                  interpolatedPos={interpolatedPos}
+                  volume={volume}
+                  lyrics={lyrics}
+                  lyricsLoading={lyricsLoading}
+                  activeLyricIndex={activeLyricIndex}
+                  onVolumeChange={setVolume}
+                  ambientMode={ambientMode}
+                  ambientPlaying={ambientPlaying}
+                  ambientVolume={ambientVolume}
+                  onSelectAmbientMode={(m) => {
+                    setAmbientMode(m);
+                    if (!ambientPlaying) setAmbientPlaying(true);
+                  }}
+                  onToggleAmbient={() => setAmbientPlaying((v) => !v)}
+                  onChangeAmbientVolume={setAmbientVolState}
+                />
+              )}
+
+              {activeTab === "productivity" && (
+                <ProductivityTab
+                  settings={data.settings}
+                  pomodoro={pomodoro}
+                  onStartPausePomodoro={() =>
+                    setPomodoro((prev) => ({
+                      ...prev,
+                      running: !prev.running,
+                      remainingSecs:
+                        prev.remainingSecs === 0 ? prev.totalSecs : prev.remainingSecs,
+                    }))
+                  }
+                  onResetPomodoro={() => handleSelectPomodoroPhase(pomodoro.phase)}
+                  onSelectPomodoroPhase={handleSelectPomodoroPhase}
+                  tasks={data.tasks}
+                  onChangeTasks={(tasks) => setData((prev) => ({ ...prev, tasks }))}
+                  notes={data.notes}
+                  onChangeNotes={(notes) => setData((prev) => ({ ...prev, notes }))}
+                  reminders={data.reminders}
+                  onChangeReminders={(reminders) => setData((prev) => ({ ...prev, reminders }))}
+                  onTestReminder={(r) => {
+                    setExpanded(false);
+                    setActiveReminder(r);
+                    if (data.settings.sound_enabled) playReminderChime();
+                  }}
+                  meetings={data.meetings}
+                  onChangeMeetings={(meetings) => setData((prev) => ({ ...prev, meetings }))}
+                />
+              )}
+
+              {activeTab === "wellness" && (
+                <WellnessTab
+                  settings={data.settings}
+                  hydration={data.hydration}
+                  eyeCountdownMin={eyeCountdownMin}
+                  onUpdateSettings={(patch) =>
+                    setData((prev) => ({
+                      ...prev,
+                      settings: { ...prev.settings, ...patch },
+                    }))
+                  }
+                  onDrinkCup={handleDrinkCup}
+                  onRemoveCup={() =>
+                    setData((prev) => ({
+                      ...prev,
+                      hydration: {
+                        ...prev.hydration,
+                        cups: Math.max(0, prev.hydration.cups - 1),
+                      },
+                    }))
+                  }
+                  onTriggerEyeBreak={() => {
+                    setExpanded(false);
+                    setWellnessAlert({ kind: "eye", remainingSecs: 20 });
+                    if (data.settings.sound_enabled) playReminderChime();
+                  }}
+                  onTriggerStretch={() => {
+                    setExpanded(false);
+                    const tip = STRETCH_TIPS[Math.floor(Math.random() * STRETCH_TIPS.length)];
+                    setWellnessAlert({ kind: "stretch", tip });
+                    if (data.settings.sound_enabled) playReminderChime();
+                  }}
+                />
+              )}
+
+              {activeTab === "tools" && (
+                <ToolsTab
+                  clipboardHistory={data.clipboard_history}
+                  clipboardMonitorEnabled={data.settings.clipboard_monitor_enabled}
+                  onChangeClipboardHistory={(clipboard_history) =>
+                    setData((prev) => ({ ...prev, clipboard_history }))
+                  }
+                  onSaveDictationAsNote={(text) => {
+                    setData((prev) => ({
+                      ...prev,
+                      notes: [
+                        {
+                          id: crypto.randomUUID(),
+                          title: `Ditado ${new Date().toLocaleTimeString("pt-BR", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}`,
+                          content: text,
+                          pinned: false,
+                          updated_at: Date.now(),
+                        },
+                        ...prev.notes,
+                      ],
+                    }));
+                    setActiveTab("productivity");
+                  }}
+                  onSaveDictationAsTask={(text) => {
+                    setData((prev) => ({
+                      ...prev,
+                      tasks: [
+                        {
+                          id: crypto.randomUUID(),
+                          text,
+                          done: false,
+                          priority: "medium",
+                          created_at: Date.now(),
+                        },
+                        ...prev.tasks,
+                      ],
+                    }));
+                    setActiveTab("productivity");
+                  }}
+                  onDictationListeningChange={setDictationListening}
+                />
+              )}
+
+              {activeTab === "system" && (
+                <SystemTab
+                  stats={systemStats}
+                  weather={weather}
+                  cityName={data.settings.weather_city}
+                  weatherLoading={weatherLoading}
+                  onRefreshWeather={() => void fetchWeatherNow()}
+                />
+              )}
+
+              {activeTab === "agents" && (
+                <AgentsTab
+                  agents={agents}
+                  pendingPermissions={pendingPermissions}
+                  onRefresh={() => {
+                    void invoke<AiAgentInfo[]>("get_ai_agents").then(setAgents);
+                  }}
+                  onRespondPermission={handleRespondPermission}
+                />
+              )}
+
+              {activeTab === "settings" && (
+                <SettingsTab
+                  settings={data.settings}
+                  monitors={monitors}
+                  onUpdateSettings={(patch) =>
+                    setData((prev) => ({
+                      ...prev,
+                      settings: { ...prev.settings, ...patch },
+                    }))
+                  }
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default App;
