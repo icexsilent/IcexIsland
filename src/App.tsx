@@ -68,6 +68,13 @@ const ACCENT_BORDER_MAP: Record<string, string> = {
   rose: "rgba(251, 113, 133, 0.28)",
 };
 
+const EXPANDED_SIZE_MAP: Record<string, { width: number; height: number }> = {
+  mini: { width: 360, height: 276 },
+  compact: { width: 396, height: 322 },
+  medium: { width: 436, height: 376 },
+  large: { width: 476, height: 432 },
+};
+
 const DEFAULT_SETTINGS: AppSettings = {
   show_mascot: true,
   show_lyrics: false,
@@ -79,6 +86,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   top_trigger_width_px: 280,
   island_opacity: 90,
   accent_theme: "ice",
+  collapsed_style: "notch",
+  expanded_size: "compact",
   default_tab: "media",
   remember_last_tab: true,
   enable_media: true,
@@ -113,7 +122,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   pill_show_agent_status: true,
   pill_show_meeting_countdown: true,
   monitor_index: 0,
-  top_offset: 6,
+  top_offset: 0,
   weather_city: "São Paulo",
   weather_lat: -23.5505,
   weather_lon: -46.6333,
@@ -251,6 +260,12 @@ export function App() {
           ...saved.settings,
           start_with_windows: autostart,
         };
+        if (mergedSettings.collapsed_style === "notch") {
+          void invoke("reposition_island", {
+            monitorIndex: mergedSettings.monitor_index,
+            topOffset: 0,
+          });
+        }
         const today = todayKey();
         const hydration =
           saved.hydration?.date === today
@@ -838,16 +853,37 @@ export function App() {
     });
   };
 
-  const shellWidth = expanded
-    ? 476
-    : hasBanner
-      ? 392
-      : (media.has_media && media.is_playing) || upcomingMeeting
-        ? 320
-        : 262;
+  const isNotch = data.settings.collapsed_style !== "pill";
+  const isSmallExpanded =
+    data.settings.expanded_size === "mini" || data.settings.expanded_size === "compact";
+  const expandedDims = EXPANDED_SIZE_MAP[data.settings.expanded_size] ?? EXPANDED_SIZE_MAP.compact;
 
-  const shellHeight = expanded ? 432 : hasBanner ? 64 : 38;
-  const shellRadius = expanded ? 26 : hasBanner ? 22 : 9999;
+  const shellWidth = expanded
+    ? expandedDims.width
+    : hasBanner
+      ? isNotch
+        ? 364
+        : 392
+      : (media.has_media && media.is_playing) || upcomingMeeting
+        ? isNotch
+          ? 278
+          : 320
+        : isNotch
+          ? 216
+          : 262;
+
+  const shellHeight = expanded ? expandedDims.height : hasBanner ? (isNotch ? 60 : 64) : isNotch ? 32 : 38;
+  const shellRadius = isNotch
+    ? expanded
+      ? "0 0 22px 22px"
+      : hasBanner
+        ? "0 0 20px 20px"
+        : "0 0 16px 16px"
+    : expanded
+      ? "26px"
+      : hasBanner
+        ? "22px"
+        : "9999px";
 
   const mainTabs: {
     id: IslandTab;
@@ -915,26 +951,53 @@ export function App() {
 
   const bgAlpha = Math.max(0.6, Math.min(1, data.settings.island_opacity / 100));
   const borderColor = ACCENT_BORDER_MAP[data.settings.accent_theme] ?? ACCENT_BORDER_MAP.ice;
+  const notchFill = `rgba(8, 12, 20, ${bgAlpha})`;
 
   return (
     <div className="w-screen h-screen flex justify-center items-start bg-transparent pointer-events-none">
       <div
-        ref={islandRef}
-        onMouseDown={touchInteraction}
-        style={
-          {
-            width: `${shellWidth}px`,
-            height: `${shellHeight}px`,
-            borderRadius: `${shellRadius}px`,
-            opacity: isVisible ? 1 : 0,
-            transform: isVisible ? "translateY(0) scale(1)" : "translateY(-130%) scale(0.86)",
-            pointerEvents: isVisible ? "auto" : "none",
-            "--icex-bg-alpha": String(bgAlpha),
-            "--icex-border-color": borderColor,
-          } as React.CSSProperties
-        }
-        className="icex-island-shell overflow-hidden flex flex-col"
+        className="flex items-start"
+        style={{
+          opacity: isVisible ? 1 : 0,
+          transform: isVisible ? "translateY(0) scale(1)" : "translateY(-130%) scale(0.86)",
+          transition:
+            "opacity 240ms ease, transform 260ms cubic-bezier(0.32, 0.72, 0, 1)",
+          pointerEvents: "none",
+        }}
       >
+        {/* Dente côncavo esquerdo do Notch estilo iPhone */}
+        {isNotch && (
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            className="-mr-[1px] shrink-0 pointer-events-none"
+          >
+            <path d="M0 0 L12 0 L12 12 A12 12 0 0 0 0 0 Z" fill={notchFill} />
+            <path
+              d="M0 0.5 A11.5 11.5 0 0 1 11.5 12"
+              fill="none"
+              stroke={borderColor}
+              strokeWidth="1"
+            />
+          </svg>
+        )}
+
+        <div
+          ref={islandRef}
+          onMouseDown={touchInteraction}
+          style={
+            {
+              width: `${shellWidth}px`,
+              height: `${shellHeight}px`,
+              borderRadius: shellRadius,
+              pointerEvents: isVisible ? "auto" : "none",
+              "--icex-bg-alpha": String(bgAlpha),
+              "--icex-border-color": borderColor,
+            } as React.CSSProperties
+          }
+          className={`${isNotch ? "icex-notch-shell" : "icex-island-shell"} overflow-hidden flex flex-col`}
+        >
         {!expanded ? (
           hasBanner ? (
             <AlertBanner
@@ -1013,14 +1076,18 @@ export function App() {
             />
           )
         ) : (
-          <div className="w-full h-full p-3 flex flex-col gap-2.5">
+          <div className={`w-full h-full flex flex-col ${isSmallExpanded ? "p-2.5 gap-2" : "p-3 gap-2.5"}`}>
             {/* Cabeçalho da Ilha Expandida */}
-            <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center justify-between gap-1">
               <div className="flex items-center gap-1.5 shrink-0">
-                {data.settings.show_mascot && <IcexMascot mood={mascotMood} size={20} />}
-                <span className="text-[11.5px] font-bold tracking-tight text-white">
-                  Icex<span className="text-sky-300">Island</span>
-                </span>
+                {data.settings.show_mascot && (
+                  <IcexMascot mood={mascotMood} size={isSmallExpanded ? 18 : 20} />
+                )}
+                {!isSmallExpanded && (
+                  <span className="text-[11.5px] font-bold tracking-tight text-white">
+                    Icex<span className="text-sky-300">Island</span>
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-0.5">
@@ -1028,6 +1095,7 @@ export function App() {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
                   const hasBadge = tab.id === "agents" && pendingPermissions.length > 0;
+                  const showTabLabel = !isSmallExpanded || active;
                   return (
                     <button
                       key={tab.id}
@@ -1041,7 +1109,7 @@ export function App() {
                       title={tab.label}
                     >
                       <Icon className="w-3 h-3 shrink-0" />
-                      <span>{tab.label}</span>
+                      {showTabLabel && <span>{tab.label}</span>}
                       {hasBadge && (
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
                       )}
@@ -1267,6 +1335,25 @@ export function App() {
               )}
             </div>
           </div>
+        )}
+        </div>
+
+        {/* Dente côncavo direito do Notch estilo iPhone */}
+        {isNotch && (
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            className="-ml-[1px] shrink-0 pointer-events-none"
+          >
+            <path d="M0 0 L12 0 A12 12 0 0 0 0 12 Z" fill={notchFill} />
+            <path
+              d="M12 0.5 A11.5 11.5 0 0 0 0.5 12"
+              fill="none"
+              stroke={borderColor}
+              strokeWidth="1"
+            />
+          </svg>
         )}
       </div>
     </div>

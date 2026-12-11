@@ -524,11 +524,12 @@ pub fn run() {
 
             if let Some(win) = handle.get_webview_window("main") {
                 apply_tool_window_style(&win);
-                position_window_on_monitor(
-                    &handle,
-                    saved.settings.monitor_index,
-                    saved.settings.top_offset,
-                );
+                let eff_offset = if saved.settings.collapsed_style == "notch" {
+                    0
+                } else {
+                    saved.settings.top_offset
+                };
+                position_window_on_monitor(&handle, saved.settings.monitor_index, eff_offset);
             }
 
             let _ = setup_tray(&handle, island_flags.clone());

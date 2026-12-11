@@ -73,6 +73,7 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
   const thinkingAgent = agents.find((a) => a.status === "thinking");
   const showMascot = settings.show_mascot;
   const showLyricsInPill = settings.show_lyrics && settings.show_lyrics_in_pill;
+  const mascotSize = settings.collapsed_style === "notch" ? 19 : 22;
 
   // 1. Volume HUD
   if (showVolumeHud && settings.pill_show_volume_hud) {
@@ -165,7 +166,7 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
         className="w-full h-full px-3 flex items-center justify-between gap-2.5 cursor-pointer"
       >
         <div className="flex items-center gap-2 min-w-0">
-          {showMascot && <IcexMascot mood="focus" size={22} />}
+          {showMascot && <IcexMascot mood="focus" size={mascotSize} />}
           <span className="text-[11px] font-medium text-sky-200 truncate">
             {pomodoro.phase === "focus"
               ? "Foco"
@@ -199,7 +200,7 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
         className="w-full h-full px-3 flex items-center justify-between gap-2 cursor-pointer"
       >
         <div className="flex items-center gap-2 min-w-0">
-          {showMascot && <IcexMascot mood="ai" size={22} />}
+          {showMascot && <IcexMascot mood="ai" size={mascotSize} />}
           <span className="text-[11.5px] font-medium text-sky-100 truncate">
             {thinkingAgent.name} pensando...
           </span>
@@ -241,7 +242,7 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
               className="w-6 h-6 rounded-full object-cover border border-white/20 shrink-0"
             />
           ) : (
-            showMascot && <IcexMascot mood="music" size={22} />
+            showMascot && <IcexMascot mood="music" size={mascotSize} />
           )}
           <span className="text-[11.5px] truncate text-sky-100 font-medium">{label}</span>
         </div>
@@ -270,7 +271,7 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
       >
         <div className="flex items-center gap-2 min-w-0">
           {showMascot ? (
-            <IcexMascot mood="music" size={22} />
+            <IcexMascot mood="music" size={mascotSize} />
           ) : (
             <Headphones className="w-3.5 h-3.5 text-sky-300 shrink-0" />
           )}
@@ -302,7 +303,7 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
     >
       <div className="flex items-center gap-2">
         {showMascot ? (
-          <IcexMascot mood={mood} size={22} />
+          <IcexMascot mood={mood} size={mascotSize} />
         ) : (
           <span className="w-2 h-2 rounded-full bg-sky-400/80" />
         )}

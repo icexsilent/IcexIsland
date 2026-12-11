@@ -1,4 +1,6 @@
 export type AccentTheme = "ice" | "emerald" | "violet" | "amber" | "rose";
+export type CollapsedStyle = "notch" | "pill";
+export type ExpandedSize = "mini" | "compact" | "medium" | "large";
 
 export interface AppSettings {
   show_mascot: boolean;
@@ -11,6 +13,8 @@ export interface AppSettings {
   top_trigger_width_px: number;
   island_opacity: number;
   accent_theme: AccentTheme | string;
+  collapsed_style: CollapsedStyle | string;
+  expanded_size: ExpandedSize | string;
   default_tab: IslandTab | string;
   remember_last_tab: boolean;
   enable_media: boolean;

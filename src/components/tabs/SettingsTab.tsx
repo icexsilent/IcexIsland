@@ -12,7 +12,15 @@ import {
   Sliders,
   Sparkles,
 } from "lucide-react";
-import { AccentTheme, AppSettings, CitySearchResult, IslandTab, MonitorInfo } from "../../types";
+import {
+  AccentTheme,
+  AppSettings,
+  CitySearchResult,
+  CollapsedStyle,
+  ExpandedSize,
+  IslandTab,
+  MonitorInfo,
+} from "../../types";
 
 interface SettingsTabProps {
   settings: AppSettings;
@@ -29,6 +37,13 @@ const THEME_SWATCHES: { id: AccentTheme; label: string; color: string }[] = [
   { id: "violet", label: "Violeta", color: "#A78BFA" },
   { id: "amber", label: "Âmbar", color: "#FBBF24" },
   { id: "rose", label: "Rosa", color: "#FB7185" },
+];
+
+const EXPANDED_SIZES: { id: ExpandedSize; label: string; hint: string }[] = [
+  { id: "mini", label: "Mini", hint: "360×276" },
+  { id: "compact", label: "Compacto", hint: "396×322" },
+  { id: "medium", label: "Médio", hint: "436×376" },
+  { id: "large", label: "Grande", hint: "476×432" },
 ];
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({
@@ -358,9 +373,66 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             {/* Aparência */}
             <div className="p-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex flex-col gap-2">
               <div className="text-[10px] uppercase tracking-wider text-sky-300/80 font-semibold">
-                Aparência & Tela
+                Aparência, Formato & Tela
               </div>
+
               <div className="flex items-center justify-between gap-2 text-[11.5px] text-slate-200">
+                <span>Estilo reduzido</span>
+                <div className="grid grid-cols-2 gap-1">
+                  {[
+                    { id: "notch" as CollapsedStyle, label: "Entalhe (iPhone)" },
+                    { id: "pill" as CollapsedStyle, label: "Pílula" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        const nextOffset =
+                          opt.id === "notch" ? 0 : Math.max(4, settings.top_offset);
+                        onUpdateSettings({
+                          collapsed_style: opt.id,
+                          top_offset: nextOffset,
+                        });
+                        void invoke("reposition_island", {
+                          monitorIndex: settings.monitor_index,
+                          topOffset: nextOffset,
+                        });
+                      }}
+                      className={`px-2 py-1 rounded-lg text-[10.5px] cursor-pointer transition-colors ${
+                        settings.collapsed_style === opt.id
+                          ? "bg-sky-400/25 text-sky-100 border border-sky-300/35 font-semibold"
+                          : "bg-white/6 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1 text-[11.5px] text-slate-200">
+                <span>Tamanho da ilha estendida</span>
+                <div className="grid grid-cols-4 gap-1">
+                  {EXPANDED_SIZES.map((sz) => (
+                    <button
+                      key={sz.id}
+                      type="button"
+                      onClick={() => onUpdateSettings({ expanded_size: sz.id })}
+                      className={`py-1 px-1 rounded-lg text-center cursor-pointer transition-colors ${
+                        settings.expanded_size === sz.id
+                          ? "bg-sky-400/25 text-sky-100 border border-sky-300/35 font-semibold"
+                          : "bg-white/6 text-slate-400 hover:text-white"
+                      }`}
+                      title={sz.hint}
+                    >
+                      <div className="text-[10.5px] leading-tight">{sz.label}</div>
+                      <div className="text-[8.5px] opacity-70">{sz.hint}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[11.5px] text-slate-200 pt-1 border-t border-white/10">
                 <span>Opacidade do vidro ({settings.island_opacity}%)</span>
                 <input
                   type="range"
@@ -401,7 +473,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     onUpdateSettings({ monitor_index: idx });
                     void invoke("reposition_island", {
                       monitorIndex: idx,
-                      topOffset: settings.top_offset,
+                      topOffset: settings.collapsed_style === "notch" ? 0 : settings.top_offset,
                     });
                   }}
                   className="bg-slate-900 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white max-w-[200px]"
@@ -418,26 +490,32 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </select>
               </div>
 
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[11.5px] text-slate-200">
-                  Distância do topo ({settings.top_offset}px)
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={24}
-                  value={settings.top_offset}
-                  onChange={(e) => {
-                    const offset = Number(e.target.value);
-                    onUpdateSettings({ top_offset: offset });
-                    void invoke("reposition_island", {
-                      monitorIndex: settings.monitor_index,
-                      topOffset: offset,
-                    });
-                  }}
-                  className="w-32 accent-sky-400 cursor-pointer"
-                />
-              </div>
+              {settings.collapsed_style === "notch" ? (
+                <div className="text-[10.5px] text-slate-400">
+                  No modo Entalhe (iPhone), a ilha fica colada na borda superior (0px).
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[11.5px] text-slate-200">
+                    Distância do topo ({settings.top_offset}px)
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={24}
+                    value={settings.top_offset}
+                    onChange={(e) => {
+                      const offset = Number(e.target.value);
+                      onUpdateSettings({ top_offset: offset });
+                      void invoke("reposition_island", {
+                        monitorIndex: settings.monitor_index,
+                        topOffset: offset,
+                      });
+                    }}
+                    className="w-32 accent-sky-400 cursor-pointer"
+                  />
+                </div>
+              )}
             </div>
           </>
         )}
