@@ -62,8 +62,10 @@ function todayKey(): string {
 
 const DEFAULT_SETTINGS: AppSettings = {
   show_mascot: true,
-  show_lyrics_in_pill: true,
+  show_lyrics: false,
+  show_lyrics_in_pill: false,
   hover_to_expand: false,
+  auto_hide_idle: true,
   auto_hide_fullscreen: true,
   monitor_index: 0,
   top_offset: 6,
@@ -103,6 +105,7 @@ export function App() {
   const islandRef = useRef<HTMLDivElement | null>(null);
 
   const [expanded, setExpanded] = useState(false);
+  const [isRevealed, setIsRevealed] = useState(false);
   const [activeTab, setActiveTab] = useState<IslandTab>("media");
   const [loaded, setLoaded] = useState(false);
 
@@ -388,6 +391,12 @@ export function App() {
     );
 
     unlisteners.push(
+      listen<boolean>("island-reveal", (ev) => {
+        setIsRevealed(ev.payload);
+      })
+    );
+
+    unlisteners.push(
       listen("island-outside-click", () => {
         setExpanded(false);
       })
@@ -420,9 +429,13 @@ export function App() {
     triggerCelebrate,
   ]);
 
-  // Busca letras automaticamente
+  // Busca letras automaticamente apenas se o usuário tiver habilitado letras
   useEffect(() => {
-    if (!media.has_media || !media.title) {
+    if (
+      (!data.settings.show_lyrics && !data.settings.show_lyrics_in_pill) ||
+      !media.has_media ||
+      !media.title
+    ) {
       setLyrics(null);
       return;
     }
@@ -446,7 +459,15 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [media.has_media, media.title, media.artist, media.album, media.duration_secs]);
+  }, [
+    data.settings.show_lyrics,
+    data.settings.show_lyrics_in_pill,
+    media.has_media,
+    media.title,
+    media.artist,
+    media.album,
+    media.duration_secs,
+  ]);
 
   // Interpolação de posição da música
   useEffect(() => {
@@ -620,6 +641,18 @@ export function App() {
 
   const activePermission = pendingPermissions[0] ?? null;
 
+  const hasBanner =
+    !expanded &&
+    (activePermission !== null ||
+      activeMeeting !== null ||
+      activeReminder !== null ||
+      wellnessAlert !== null ||
+      agentToast !== null);
+
+  const forceVisible = hasBanner || showVolumeHud || dictationListening;
+  const isVisible =
+    !data.settings.auto_hide_idle || isRevealed || expanded || forceVisible;
+
   // Hitbox dinâmica enviada para o Rust
   useEffect(() => {
     const el = islandRef.current;
@@ -633,6 +666,7 @@ export function App() {
         width: rect.width,
         height: rect.height,
         expanded,
+        forceVisible,
       });
     };
 
@@ -647,6 +681,7 @@ export function App() {
     };
   }, [
     expanded,
+    forceVisible,
     activePermission,
     activeMeeting,
     activeReminder,
@@ -735,14 +770,6 @@ export function App() {
     });
   };
 
-  const hasBanner =
-    !expanded &&
-    (activePermission !== null ||
-      activeMeeting !== null ||
-      activeReminder !== null ||
-      wellnessAlert !== null ||
-      agentToast !== null);
-
   const shellWidth = expanded
     ? 476
     : hasBanner
@@ -776,8 +803,11 @@ export function App() {
           width: `${shellWidth}px`,
           height: `${shellHeight}px`,
           borderRadius: `${shellRadius}px`,
+          opacity: isVisible ? 1 : 0,
+          transform: isVisible ? "translateY(0) scale(1)" : "translateY(-130%) scale(0.86)",
+          pointerEvents: isVisible ? "auto" : "none",
         }}
-        className="icex-island-shell pointer-events-auto overflow-hidden flex flex-col"
+        className="icex-island-shell overflow-hidden flex flex-col"
       >
         {!expanded ? (
           hasBanner ? (
@@ -833,7 +863,7 @@ export function App() {
             <CollapsedPill
               mood={mascotMood}
               showMascot={data.settings.show_mascot}
-              showLyricsInPill={data.settings.show_lyrics_in_pill}
+              showLyricsInPill={data.settings.show_lyrics && data.settings.show_lyrics_in_pill}
               media={media}
               currentLyricLine={currentLyricLine}
               ambientPlaying={ambientPlaying}
@@ -930,6 +960,16 @@ export function App() {
                   lyrics={lyrics}
                   lyricsLoading={lyricsLoading}
                   activeLyricIndex={activeLyricIndex}
+                  showLyrics={data.settings.show_lyrics}
+                  onToggleShowLyrics={() =>
+                    setData((prev) => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        show_lyrics: !prev.settings.show_lyrics,
+                      },
+                    }))
+                  }
                   onVolumeChange={setVolume}
                   ambientMode={ambientMode}
                   ambientPlaying={ambientPlaying}

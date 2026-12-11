@@ -6,20 +6,23 @@ mod tools;
 
 use agents::{spawn_webhook_server, AgentsMonitor};
 use media::{query_media_sync, query_volume_sync, MediaCache, MediaInfo, VolumeInfo};
-use state::load_persisted_sync;
-use std::sync::atomic::{AtomicBool, Ordering};
+use state::{load_persisted_sync, IslandFlags};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use system::{position_window_on_monitor, SysMonitorState};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
-    SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TOOLWINDOW,
+    GetClassNameW, GetCursorPos, GetDesktopWindow, GetForegroundWindow, GetShellWindow,
+    GetWindowLongPtrW, GetWindowRect, IsWindowVisible, SetWindowLongPtrW, GWL_EXSTYLE,
+    WS_EX_TOOLWINDOW,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -29,6 +32,7 @@ pub struct IslandHitbox {
     pub width: f64,
     pub height: f64,
     pub expanded: bool,
+    pub force_visible: bool,
 }
 
 pub struct HitboxState {
@@ -41,9 +45,10 @@ impl Default for HitboxState {
             bounds: Mutex::new(IslandHitbox {
                 x: 110.0,
                 y: 0.0,
-                width: 240.0,
+                width: 262.0,
                 height: 40.0,
                 expanded: false,
+                force_visible: false,
             }),
         }
     }
@@ -56,6 +61,7 @@ fn set_island_bounds(
     width: f64,
     height: f64,
     expanded: bool,
+    force_visible: bool,
     hitbox: tauri::State<'_, Arc<HitboxState>>,
 ) {
     if let Ok(mut b) = hitbox.bounds.lock() {
@@ -64,6 +70,7 @@ fn set_island_bounds(
         b.width = width;
         b.height = height;
         b.expanded = expanded;
+        b.force_visible = force_visible;
     }
 }
 
@@ -82,12 +89,35 @@ fn apply_tool_window_style(win: &tauri::WebviewWindow) {
     }
 }
 
+fn is_shell_or_desktop_class(hwnd: HWND) -> bool {
+    let mut buf = [0u16; 128];
+    let len = unsafe { GetClassNameW(hwnd, &mut buf) };
+    if len <= 0 {
+        return false;
+    }
+    let class_name = String::from_utf16_lossy(&buf[..len as usize]);
+    matches!(
+        class_name.as_str(),
+        "Progman"
+            | "WorkerW"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "Windows.UI.Core.CoreWindow"
+            | "XamlExplorerHostIslandWindow"
+            | "MultitaskingViewFrame"
+    )
+}
+
 fn is_foreground_fullscreen(own_hwnd: isize) -> bool {
     unsafe {
         let fg = GetForegroundWindow();
         if fg.0.is_null() || (fg.0 as isize) == own_hwnd || !IsWindowVisible(fg).as_bool() {
             return false;
         }
+        if fg == GetDesktopWindow() || fg == GetShellWindow() || is_shell_or_desktop_class(fg) {
+            return false;
+        }
+
         let mut rect = RECT::default();
         if GetWindowRect(fg, &mut rect).is_err() {
             return false;
@@ -107,7 +137,6 @@ fn is_foreground_fullscreen(own_hwnd: isize) -> bool {
             return false;
         }
 
-        // Compara também com o monitor onde a própria ilha está posicionada
         let own_mon = MonitorFromWindow(HWND(own_hwnd as *mut _), MONITOR_DEFAULTTONEAREST);
         if own_mon != hmon {
             return false;
@@ -115,21 +144,25 @@ fn is_foreground_fullscreen(own_hwnd: isize) -> bool {
 
         let win_w = (rect.right - rect.left) as f64;
         let win_h = (rect.bottom - rect.top) as f64;
-        win_w >= mon_w * 0.99 && win_h >= mon_h * 0.99
+        rect.left <= mon_rect.left
+            && rect.top <= mon_rect.top
+            && win_w >= mon_w * 0.99
+            && win_h >= mon_h * 0.99
     }
 }
 
 fn spawn_hitbox_and_fullscreen_loop(
     app: AppHandle,
     hitbox: Arc<HitboxState>,
-    auto_hide_fs: Arc<AtomicBool>,
-    manual_hidden: Arc<AtomicBool>,
+    flags: Arc<IslandFlags>,
 ) {
     std::thread::spawn(move || {
         let mut last_ignore: Option<bool> = None;
         let mut prev_lbutton_down = false;
         let mut fs_hidden = false;
         let mut tick_count: u32 = 0;
+        let mut revealed = !flags.auto_hide_idle.load(Ordering::Relaxed);
+        let mut last_active_instant = Instant::now();
 
         loop {
             std::thread::sleep(Duration::from_millis(35));
@@ -142,7 +175,9 @@ fn spawn_hitbox_and_fullscreen_loop(
             let own_hwnd = win.hwnd().map(|h| h.0 as isize).unwrap_or(0);
 
             if tick_count % 28 == 0 && own_hwnd != 0 {
-                if auto_hide_fs.load(Ordering::Relaxed) && !manual_hidden.load(Ordering::Relaxed) {
+                if flags.auto_hide_fullscreen.load(Ordering::Relaxed)
+                    && !flags.manual_hidden.load(Ordering::Relaxed)
+                {
                     let is_fs = is_foreground_fullscreen(own_hwnd);
                     if is_fs && !fs_hidden {
                         let _ = win.hide();
@@ -151,13 +186,13 @@ fn spawn_hitbox_and_fullscreen_loop(
                         let _ = win.show();
                         fs_hidden = false;
                     }
-                } else if fs_hidden && !manual_hidden.load(Ordering::Relaxed) {
+                } else if fs_hidden && !flags.manual_hidden.load(Ordering::Relaxed) {
                     let _ = win.show();
                     fs_hidden = false;
                 }
             }
 
-            if manual_hidden.load(Ordering::Relaxed) || fs_hidden {
+            if flags.manual_hidden.load(Ordering::Relaxed) || fs_hidden {
                 continue;
             }
 
@@ -172,23 +207,77 @@ fn spawn_hitbox_and_fullscreen_loop(
                 .unwrap_or_default();
 
             let mut cursor = POINT::default();
-            let got_cursor = unsafe { GetCursorPos(&mut cursor).is_ok() };
-            if !got_cursor {
+            if unsafe { GetCursorPos(&mut cursor).is_err() } {
                 continue;
             }
 
+            // Monitor atual da ilha para definir a zona do topo máximo central
+            let mut mon_rect = RECT {
+                left: win_pos.x,
+                top: win_pos.y,
+                right: win_pos.x + (500.0 * scale) as i32,
+                bottom: win_pos.y + (470.0 * scale) as i32,
+            };
+            if own_hwnd != 0 {
+                let hmon =
+                    unsafe { MonitorFromWindow(HWND(own_hwnd as *mut _), MONITOR_DEFAULTTONEAREST) };
+                let mut mon_info = MONITORINFO {
+                    cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                    ..Default::default()
+                };
+                if unsafe { GetMonitorInfoW(hmon, &mut mon_info).as_bool() } {
+                    mon_rect = mon_info.rcMonitor;
+                }
+            }
+
+            let mon_center_x = (mon_rect.left + mon_rect.right) as f64 / 2.0;
+            let in_top_trigger = (cursor.x as f64) >= (mon_center_x - 140.0 * scale)
+                && (cursor.x as f64) <= (mon_center_x + 140.0 * scale)
+                && (cursor.y as f64) >= (mon_rect.top as f64 - 2.0)
+                && (cursor.y as f64) <= (mon_rect.top as f64 + 14.0 * scale);
+
             let margin = 8.0 * scale;
             let left = (win_pos.x as f64) + bounds.x * scale - margin;
-            let top = (win_pos.y as f64) + bounds.y * scale - margin;
+            let top = ((win_pos.y as f64) + bounds.y * scale - margin).min(mon_rect.top as f64);
             let right = left + bounds.width * scale + margin * 2.0;
-            let bottom = top + bounds.height * scale + margin * 2.0;
+            let bottom = ((win_pos.y as f64) + bounds.y * scale - margin) + bounds.height * scale + margin * 2.0;
 
-            let inside = (cursor.x as f64) >= left
+            let inside_pill = (cursor.x as f64) >= left
                 && (cursor.x as f64) <= right
                 && (cursor.y as f64) >= top
                 && (cursor.y as f64) <= bottom;
 
-            let should_ignore = !inside;
+            // Máquina de estados para auto-ocultar quando o mouse sair do topo central
+            if flags.tray_reveal_trigger.swap(false, Ordering::Relaxed) {
+                last_active_instant = Instant::now();
+                if !revealed {
+                    revealed = true;
+                    let _ = app.emit("island-reveal", true);
+                }
+            }
+
+            let auto_hide_idle = flags.auto_hide_idle.load(Ordering::Relaxed);
+            if !auto_hide_idle {
+                if !revealed {
+                    revealed = true;
+                    let _ = app.emit("island-reveal", true);
+                }
+            } else if bounds.expanded
+                || bounds.force_visible
+                || in_top_trigger
+                || (revealed && inside_pill)
+            {
+                last_active_instant = Instant::now();
+                if !revealed {
+                    revealed = true;
+                    let _ = app.emit("island-reveal", true);
+                }
+            } else if revealed && last_active_instant.elapsed() >= Duration::from_millis(450) {
+                revealed = false;
+                let _ = app.emit("island-reveal", false);
+            }
+
+            let should_ignore = !(revealed && (inside_pill || in_top_trigger));
             if last_ignore != Some(should_ignore) {
                 if win.set_ignore_cursor_events(should_ignore).is_ok() {
                     last_ignore = Some(should_ignore);
@@ -199,7 +288,7 @@ fn spawn_hitbox_and_fullscreen_loop(
             let just_clicked = lbutton_down && !prev_lbutton_down;
             prev_lbutton_down = lbutton_down;
 
-            if just_clicked && bounds.expanded && !inside {
+            if just_clicked && bounds.expanded && !inside_pill {
                 let _ = app.emit("island-outside-click", ());
             }
         }
@@ -284,10 +373,13 @@ fn spawn_background_pollers(
     });
 }
 
-fn setup_tray(app: &AppHandle, manual_hidden: Arc<AtomicBool>) -> tauri::Result<()> {
-    let toggle_expand = MenuItem::with_id(app, "toggle_expand", "Expandir / Recolher", true, None::<&str>)?;
-    let toggle_visible = MenuItem::with_id(app, "toggle_visible", "Mostrar / Ocultar", true, None::<&str>)?;
-    let open_settings = MenuItem::with_id(app, "open_settings", "Configurações", true, None::<&str>)?;
+fn setup_tray(app: &AppHandle, flags: Arc<IslandFlags>) -> tauri::Result<()> {
+    let toggle_expand =
+        MenuItem::with_id(app, "toggle_expand", "Expandir / Recolher", true, None::<&str>)?;
+    let toggle_visible =
+        MenuItem::with_id(app, "toggle_visible", "Mostrar / Ocultar", true, None::<&str>)?;
+    let open_settings =
+        MenuItem::with_id(app, "open_settings", "Configurações", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Sair do IcexIsland", true, None::<&str>)?;
 
@@ -302,31 +394,35 @@ fn setup_tray(app: &AppHandle, manual_hidden: Arc<AtomicBool>) -> tauri::Result<
         builder = builder.icon(icon.clone());
     }
 
-    let hidden_flag = manual_hidden.clone();
+    let menu_flags = flags.clone();
+    let click_flags = flags;
     builder
         .on_menu_event(move |app_handle, event| match event.id.as_ref() {
             "toggle_expand" => {
                 if let Some(win) = app_handle.get_webview_window("main") {
-                    hidden_flag.store(false, Ordering::Relaxed);
+                    menu_flags.manual_hidden.store(false, Ordering::Relaxed);
+                    menu_flags.tray_reveal_trigger.store(true, Ordering::Relaxed);
                     let _ = win.show();
                 }
                 let _ = app_handle.emit("tray-toggle-expand", ());
             }
             "toggle_visible" => {
                 if let Some(win) = app_handle.get_webview_window("main") {
-                    let currently_hidden = hidden_flag.load(Ordering::Relaxed);
+                    let currently_hidden = menu_flags.manual_hidden.load(Ordering::Relaxed);
                     if currently_hidden {
-                        hidden_flag.store(false, Ordering::Relaxed);
+                        menu_flags.manual_hidden.store(false, Ordering::Relaxed);
+                        menu_flags.tray_reveal_trigger.store(true, Ordering::Relaxed);
                         let _ = win.show();
                     } else {
-                        hidden_flag.store(true, Ordering::Relaxed);
+                        menu_flags.manual_hidden.store(true, Ordering::Relaxed);
                         let _ = win.hide();
                     }
                 }
             }
             "open_settings" => {
                 if let Some(win) = app_handle.get_webview_window("main") {
-                    hidden_flag.store(false, Ordering::Relaxed);
+                    menu_flags.manual_hidden.store(false, Ordering::Relaxed);
+                    menu_flags.tray_reveal_trigger.store(true, Ordering::Relaxed);
                     let _ = win.show();
                 }
                 let _ = app_handle.emit("tray-open-settings", ());
@@ -336,7 +432,7 @@ fn setup_tray(app: &AppHandle, manual_hidden: Arc<AtomicBool>) -> tauri::Result<
             }
             _ => {}
         })
-        .on_tray_icon_event(|tray, event| {
+        .on_tray_icon_event(move |tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
@@ -345,6 +441,8 @@ fn setup_tray(app: &AppHandle, manual_hidden: Arc<AtomicBool>) -> tauri::Result<
             {
                 let app_handle = tray.app_handle();
                 if let Some(win) = app_handle.get_webview_window("main") {
+                    click_flags.manual_hidden.store(false, Ordering::Relaxed);
+                    click_flags.tray_reveal_trigger.store(true, Ordering::Relaxed);
                     let _ = win.show();
                 }
                 let _ = app_handle.emit("tray-toggle-expand", ());
@@ -360,14 +458,13 @@ pub fn run() {
     let media_cache = Arc::new(MediaCache::default());
     let agents_monitor = Arc::new(AgentsMonitor::default());
     let hitbox_state = Arc::new(HitboxState::default());
-    let auto_hide_fullscreen = Arc::new(AtomicBool::new(true));
-    let manual_hidden = Arc::new(AtomicBool::new(false));
+    let island_flags = Arc::new(IslandFlags::default());
 
     tauri::Builder::default()
         .manage(media_cache.clone())
         .manage(agents_monitor.clone())
         .manage(hitbox_state.clone())
-        .manage(auto_hide_fullscreen.clone())
+        .manage(island_flags.clone())
         .manage(SysMonitorState::default())
         .invoke_handler(tauri::generate_handler![
             set_island_bounds,
@@ -402,7 +499,12 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let saved = load_persisted_sync(&handle);
-            auto_hide_fullscreen.store(saved.settings.auto_hide_fullscreen, Ordering::Relaxed);
+            island_flags
+                .auto_hide_fullscreen
+                .store(saved.settings.auto_hide_fullscreen, Ordering::Relaxed);
+            island_flags
+                .auto_hide_idle
+                .store(saved.settings.auto_hide_idle, Ordering::Relaxed);
 
             if let Some(win) = handle.get_webview_window("main") {
                 apply_tool_window_style(&win);
@@ -413,13 +515,8 @@ pub fn run() {
                 );
             }
 
-            let _ = setup_tray(&handle, manual_hidden.clone());
-            spawn_hitbox_and_fullscreen_loop(
-                handle.clone(),
-                hitbox_state.clone(),
-                auto_hide_fullscreen.clone(),
-                manual_hidden.clone(),
-            );
+            let _ = setup_tray(&handle, island_flags.clone());
+            spawn_hitbox_and_fullscreen_loop(handle.clone(), hitbox_state.clone(), island_flags);
             spawn_webhook_server(handle.clone(), agents_monitor.clone());
             spawn_background_pollers(handle, media_cache.clone(), agents_monitor.clone());
 

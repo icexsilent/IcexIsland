@@ -1,7 +1,9 @@
 export interface AppSettings {
   show_mascot: boolean;
+  show_lyrics: boolean;
   show_lyrics_in_pill: boolean;
   hover_to_expand: boolean;
+  auto_hide_idle: boolean;
   auto_hide_fullscreen: boolean;
   monitor_index: number;
   top_offset: number;

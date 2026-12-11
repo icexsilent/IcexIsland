@@ -1,14 +1,35 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
+
+pub struct IslandFlags {
+    pub auto_hide_fullscreen: AtomicBool,
+    pub auto_hide_idle: AtomicBool,
+    pub manual_hidden: AtomicBool,
+    pub tray_reveal_trigger: AtomicBool,
+}
+
+impl Default for IslandFlags {
+    fn default() -> Self {
+        Self {
+            auto_hide_fullscreen: AtomicBool::new(true),
+            auto_hide_idle: AtomicBool::new(true),
+            manual_hidden: AtomicBool::new(false),
+            tray_reveal_trigger: AtomicBool::new(false),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     pub show_mascot: bool,
+    pub show_lyrics: bool,
     pub show_lyrics_in_pill: bool,
     pub hover_to_expand: bool,
+    pub auto_hide_idle: bool,
     pub auto_hide_fullscreen: bool,
     pub monitor_index: usize,
     pub top_offset: i32,
@@ -35,8 +56,10 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             show_mascot: true,
-            show_lyrics_in_pill: true,
+            show_lyrics: false,
+            show_lyrics_in_pill: false,
             hover_to_expand: false,
+            auto_hide_idle: true,
             auto_hide_fullscreen: true,
             monitor_index: 0,
             top_offset: 6,
@@ -170,12 +193,14 @@ pub fn load_app_data(app: AppHandle) -> Result<PersistedData, String> {
 pub fn save_app_data(
     app: AppHandle,
     data: PersistedData,
-    auto_hide_state: tauri::State<'_, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    flags: tauri::State<'_, std::sync::Arc<IslandFlags>>,
 ) -> Result<(), String> {
-    auto_hide_state.store(
-        data.settings.auto_hide_fullscreen,
-        std::sync::atomic::Ordering::Relaxed,
-    );
+    flags
+        .auto_hide_fullscreen
+        .store(data.settings.auto_hide_fullscreen, Ordering::Relaxed);
+    flags
+        .auto_hide_idle
+        .store(data.settings.auto_hide_idle, Ordering::Relaxed);
     let path = state_file_path(&app)?;
     let json = serde_json::to_string_pretty(&data)
         .map_err(|e| format!("Erro ao serializar estado: {e}"))?;

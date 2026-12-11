@@ -45,6 +45,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const toggleItems: { key: keyof AppSettings; label: string }[] = [
     { key: "show_mascot", label: "Mostrar mascote Icex" },
+    { key: "auto_hide_idle", label: "Ocultar ilha fora do topo central" },
+    { key: "show_lyrics", label: "Mostrar letras na aba de Mídia" },
     { key: "show_lyrics_in_pill", label: "Mostrar letra da música na pílula" },
     { key: "hover_to_expand", label: "Expandir ao passar o mouse" },
     { key: "auto_hide_fullscreen", label: "Ocultar em aplicativos tela cheia" },

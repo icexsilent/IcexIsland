@@ -20,6 +20,8 @@ interface MediaTabProps {
   lyrics: LyricsResult | null;
   lyricsLoading: boolean;
   activeLyricIndex: number;
+  showLyrics: boolean;
+  onToggleShowLyrics: () => void;
   onVolumeChange: (next: VolumeInfo) => void;
   ambientMode: AmbientMode;
   ambientPlaying: boolean;
@@ -50,6 +52,8 @@ export const MediaTab: React.FC<MediaTabProps> = ({
   lyrics,
   lyricsLoading,
   activeLyricIndex,
+  showLyrics,
+  onToggleShowLyrics,
   onVolumeChange,
   ambientMode,
   ambientPlaying,
@@ -244,48 +248,68 @@ export const MediaTab: React.FC<MediaTabProps> = ({
         </div>
       </div>
 
-      {/* Letras Sincronizadas */}
-      <div className="flex-1 min-h-0 rounded-2xl bg-white/[0.03] border border-white/[0.06] p-2.5 overflow-y-auto icex-scroll">
-        <div className="text-[10px] uppercase tracking-wider text-sky-300/80 font-semibold mb-1.5">
-          Letras sincronizadas
+      {/* Letras Sincronizadas (Opcional) */}
+      {!showLyrics ? (
+        <button
+          type="button"
+          onClick={onToggleShowLyrics}
+          className="w-full py-2 px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] text-[11px] text-slate-400 hover:text-sky-200 flex items-center justify-between cursor-pointer transition-colors"
+        >
+          <span>Letras sincronizadas ocultas</span>
+          <span className="text-sky-300 font-medium">Mostrar letras</span>
+        </button>
+      ) : (
+        <div className="flex-1 min-h-0 rounded-2xl bg-white/[0.03] border border-white/[0.06] p-2.5 overflow-y-auto icex-scroll">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] uppercase tracking-wider text-sky-300/80 font-semibold">
+              Letras sincronizadas
+            </span>
+            <button
+              type="button"
+              onClick={onToggleShowLyrics}
+              className="text-[10px] text-slate-400 hover:text-white cursor-pointer"
+            >
+              Ocultar
+            </button>
+          </div>
+          {!media.has_media ? (
+            <div className="text-xs text-slate-500 text-center py-4">
+              Inicie uma música para buscar a letra automaticamente.
+            </div>
+          ) : lyricsLoading ? (
+            <div className="text-xs text-slate-400 text-center py-4">Buscando letra...</div>
+          ) : lyrics && lyrics.synced.length > 0 ? (
+            <div className="flex flex-col gap-1 py-1">
+              {lyrics.synced.map((line, idx) => {
+                const isActive = idx === activeLyricIndex;
+                return (
+                  <div
+                    key={`${line.time_secs}-${idx}`}
+                    ref={isActive ? activeLineRef : null}
+                    className={`text-xs leading-relaxed transition-all duration-200 ${
+                      isActive
+                        ? "text-white font-semibold scale-[1.01] origin-left"
+                        : idx < activeLyricIndex
+                          ? "text-slate-500"
+                          : "text-slate-300/75"
+                    }`}
+                  >
+                    {line.text || "♪"}
+                  </div>
+                );
+              })}
+            </div>
+          ) : lyrics?.plain_lyrics ? (
+            <pre className="text-[11px] text-slate-300 whitespace-pre-wrap font-sans leading-relaxed">
+              {lyrics.plain_lyrics}
+            </pre>
+          ) : (
+            <div className="text-xs text-slate-500 text-center py-4">
+              Letra não encontrada para esta faixa.
+            </div>
+          )}
         </div>
-        {!media.has_media ? (
-          <div className="text-xs text-slate-500 text-center py-4">
-            Inicie uma música para buscar a letra automaticamente.
-          </div>
-        ) : lyricsLoading ? (
-          <div className="text-xs text-slate-400 text-center py-4">Buscando letra...</div>
-        ) : lyrics && lyrics.synced.length > 0 ? (
-          <div className="flex flex-col gap-1 py-1">
-            {lyrics.synced.map((line, idx) => {
-              const isActive = idx === activeLyricIndex;
-              return (
-                <div
-                  key={`${line.time_secs}-${idx}`}
-                  ref={isActive ? activeLineRef : null}
-                  className={`text-xs leading-relaxed transition-all duration-200 ${
-                    isActive
-                      ? "text-white font-semibold scale-[1.01] origin-left"
-                      : idx < activeLyricIndex
-                        ? "text-slate-500"
-                        : "text-slate-300/75"
-                  }`}
-                >
-                  {line.text || "♪"}
-                </div>
-              );
-            })}
-          </div>
-        ) : lyrics?.plain_lyrics ? (
-          <pre className="text-[11px] text-slate-300 whitespace-pre-wrap font-sans leading-relaxed">
-            {lyrics.plain_lyrics}
-          </pre>
-        ) : (
-          <div className="text-xs text-slate-500 text-center py-4">
-            Letra não encontrada para esta faixa.
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 };
