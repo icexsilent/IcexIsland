@@ -183,7 +183,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               <div className="text-[10px] uppercase tracking-wider text-sky-300/80 font-semibold mb-0.5">
                 Abas visíveis na ilha
               </div>
-              {renderToggle("enable_media", "Mídia & Sons Lo-fi")}
+              {renderToggle("enable_media", "Mídia")}
               {renderToggle("enable_agenda", "Agenda (Clima, Calendário e Reuniões)")}
               {renderToggle("enable_productivity", "Foco (Pomodoro, Tarefas, Notas, Avisos)")}
               {renderToggle("enable_wellness", "Saúde (Hidratação, Olhos, Alongamento)")}

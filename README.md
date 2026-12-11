@@ -1,11 +1,11 @@
-# IcexIsland v0.4.0
+# IcexIsland v0.4.1
 
 Dynamic Island pessoal e leve para Windows construída em **Tauri v2 (Rust)** + **React + TypeScript + Tailwind CSS**, com entalhe superior estilo iPhone, tamanhos configuráveis e mascote animado inspirado no projeto **IcexStream**.
 
 ## Download e Instalação (Windows 10/11 64-bit)
 
-1. Baixe o instalador na aba **Releases** (`v0.4.0`) ou diretamente em [`releases/IcexIsland-0.4.0-setup.exe`](releases/IcexIsland-0.4.0-setup.exe).
-2. Execute o `IcexIsland-0.4.0-setup.exe`.
+1. Baixe o instalador na aba **Releases** (`v0.4.1`) ou diretamente em [`releases/IcexIsland-0.4.1-setup.exe`](releases/IcexIsland-0.4.1-setup.exe).
+2. Execute o `IcexIsland-0.4.1-setup.exe`.
    > **Nota do Windows SmartScreen:** por ser um executável independente sem certificado comercial pago, o Windows pode mostrar *"O Windows protegeu o computador"*. Clique em **Mais informações** → **Executar assim mesmo**.
 3. Depois de instalado e aberto, encoste o mouse no **topo máximo central** da tela para revelar o entalhe e clique nele para expandir (ou use o ícone na bandeja do sistema).
 4. Clique na engrenagem (**Configurações**) para personalizar módulos, widgets da pílula/entalhe, tamanho estendido (**Mini / Compacto / Médio / Grande**), temas e comportamento de auto-ocultar.

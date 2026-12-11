@@ -100,7 +100,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   enable_system: true,
   enable_agents: true,
   show_media_volume: true,
-  show_media_ambient: true,
+  show_media_ambient: false,
   show_agenda_weather: true,
   show_agenda_calendar: true,
   show_agenda_meetings: true,
@@ -1168,6 +1168,17 @@ export function App() {
                       },
                     }))
                   }
+                  onToggleShowAmbient={() => {
+                    const nextVal = !data.settings.show_media_ambient;
+                    if (!nextVal) setAmbientPlaying(false);
+                    setData((prev) => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        show_media_ambient: nextVal,
+                      },
+                    }));
+                  }}
                   onVolumeChange={setVolume}
                   ambientMode={ambientMode}
                   ambientPlaying={ambientPlaying}

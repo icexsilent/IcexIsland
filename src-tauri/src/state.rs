@@ -122,7 +122,7 @@ impl Default for AppSettings {
             enable_system: true,
             enable_agents: true,
             show_media_volume: true,
-            show_media_ambient: true,
+            show_media_ambient: false,
             show_agenda_weather: true,
             show_agenda_calendar: true,
             show_agenda_meetings: true,

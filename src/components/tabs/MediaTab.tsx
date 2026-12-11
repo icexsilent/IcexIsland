@@ -24,6 +24,7 @@ interface MediaTabProps {
   showVolume: boolean;
   showAmbient: boolean;
   onToggleShowLyrics: () => void;
+  onToggleShowAmbient: () => void;
   onVolumeChange: (next: VolumeInfo) => void;
   ambientMode: AmbientMode;
   ambientPlaying: boolean;
@@ -58,6 +59,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({
   showVolume,
   showAmbient,
   onToggleShowLyrics,
+  onToggleShowAmbient,
   onVolumeChange,
   ambientMode,
   ambientPlaying,
@@ -120,7 +122,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({
           <div className="text-[11px] text-slate-400 truncate mt-0.5">
             {media.has_media
               ? media.artist || media.album || "Reproduzindo no Windows"
-              : "Toque algo no Spotify, YouTube ou use o Lo-fi abaixo"}
+              : "Toque algo no Spotify, YouTube ou navegador"}
           </div>
 
           <div className="mt-1.5 flex items-center gap-2">
@@ -235,6 +237,14 @@ export const MediaTab: React.FC<MediaTabProps> = ({
                 {ambientPlaying ? <Pause className="w-2.5 h-2.5" /> : <Play className="w-2.5 h-2.5" />}
                 <span>{ambientPlaying ? "Pausar" : "Tocar"}</span>
               </button>
+              <button
+                type="button"
+                onClick={onToggleShowAmbient}
+                className="text-[10px] text-slate-400 hover:text-white cursor-pointer ml-0.5"
+                title="Ocultar Sons Lo-fi"
+              >
+                Ocultar
+              </button>
             </div>
           </div>
           <div className="grid grid-cols-4 gap-1">
@@ -257,16 +267,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({
       )}
 
       {/* Letras Sincronizadas (Opcional) */}
-      {!showLyrics ? (
-        <button
-          type="button"
-          onClick={onToggleShowLyrics}
-          className="w-full py-2 px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] text-[11px] text-slate-400 hover:text-sky-200 flex items-center justify-between cursor-pointer transition-colors"
-        >
-          <span>Letras sincronizadas ocultas</span>
-          <span className="text-sky-300 font-medium">Mostrar letras</span>
-        </button>
-      ) : (
+      {showLyrics && (
         <div className="flex-1 min-h-0 rounded-2xl bg-white/[0.03] border border-white/[0.06] p-2.5 overflow-y-auto icex-scroll">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[10px] uppercase tracking-wider text-sky-300/80 font-semibold">
@@ -315,6 +316,30 @@ export const MediaTab: React.FC<MediaTabProps> = ({
             <div className="text-xs text-slate-500 text-center py-4">
               Letra não encontrada para esta faixa.
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Barra discreta de extras ocultos */}
+      {(!showAmbient || !showLyrics) && (
+        <div className="flex items-center gap-1.5 mt-auto pt-0.5">
+          {!showAmbient && (
+            <button
+              type="button"
+              onClick={onToggleShowAmbient}
+              className="px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] text-[10.5px] text-slate-400 hover:text-sky-200 cursor-pointer transition-colors"
+            >
+              + Lo-fi
+            </button>
+          )}
+          {!showLyrics && (
+            <button
+              type="button"
+              onClick={onToggleShowLyrics}
+              className="px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] text-[10.5px] text-slate-400 hover:text-sky-200 cursor-pointer transition-colors"
+            >
+              + Letras
+            </button>
           )}
         </div>
       )}
