@@ -1,11 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Bell,
-  CalendarClock,
   Check,
   Copy,
-  ExternalLink,
   FileText,
   ListTodo,
   Pause,
@@ -14,11 +11,9 @@ import {
   RotateCcw,
   Timer,
   Trash2,
-  Upload,
 } from "lucide-react";
 import {
   AppSettings,
-  MeetingItem,
   NoteItem,
   PomodoroPhase,
   PomodoroState,
@@ -39,68 +34,14 @@ interface ProductivityTabProps {
   reminders: ReminderItem[];
   onChangeReminders: (next: ReminderItem[]) => void;
   onTestReminder: (reminder: ReminderItem) => void;
-  meetings: MeetingItem[];
-  onChangeMeetings: (next: MeetingItem[]) => void;
 }
 
-type SubTab = "pomodoro" | "tasks" | "notes" | "reminders" | "meetings";
+type SubTab = "pomodoro" | "tasks" | "notes" | "reminders";
 
 function fmtSecs(s: number): string {
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
-}
-
-function parseIcsDate(raw: string): number | null {
-  const cleaned = raw.trim().replace(/^.*:/, "");
-  const m = cleaned.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)/);
-  if (!m) return null;
-  const [, y, mo, d, hh, mm, ss, z] = m;
-  if (z === "Z") {
-    return Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mm), Number(ss));
-  }
-  return new Date(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mm), Number(ss)).getTime();
-}
-
-function parseIcsEvents(icsText: string): MeetingItem[] {
-  const unfolded = icsText.replace(/\r?\n[ \t]/g, "");
-  const blocks = unfolded.split("BEGIN:VEVENT").slice(1);
-  const now = Date.now();
-  const parsed: MeetingItem[] = [];
-
-  for (const block of blocks) {
-    const body = block.split("END:VEVENT")[0] ?? "";
-    const lines = body.split(/\r?\n/);
-    let summary = "Reunião importada";
-    let startAt: number | null = null;
-    let url: string | null = null;
-
-    for (const line of lines) {
-      if (line.startsWith("SUMMARY")) {
-        const idx = line.indexOf(":");
-        if (idx >= 0) summary = line.slice(idx + 1).trim() || summary;
-      } else if (line.startsWith("DTSTART")) {
-        startAt = parseIcsDate(line);
-      } else if (line.startsWith("URL") || line.startsWith("LOCATION") || line.startsWith("DESCRIPTION")) {
-        const match = line.match(/https?:\/\/[^\s\\,;]+/i);
-        if (match && !url) {
-          url = match[0];
-        }
-      }
-    }
-
-    if (startAt && startAt > now - 3600_000) {
-      parsed.push({
-        id: crypto.randomUUID(),
-        title: summary,
-        start_at: startAt,
-        duration_min: 30,
-        url,
-        dismissed: false,
-      });
-    }
-  }
-  return parsed;
 }
 
 export const ProductivityTab: React.FC<ProductivityTabProps> = ({
@@ -116,8 +57,6 @@ export const ProductivityTab: React.FC<ProductivityTabProps> = ({
   reminders,
   onChangeReminders,
   onTestReminder,
-  meetings,
-  onChangeMeetings,
 }) => {
   const availableSubTabs = useMemo(
     () =>
@@ -126,14 +65,12 @@ export const ProductivityTab: React.FC<ProductivityTabProps> = ({
         { id: "tasks" as SubTab, label: "Tarefas", icon: ListTodo, enabled: settings.show_prod_tasks },
         { id: "notes" as SubTab, label: "Notas", icon: FileText, enabled: settings.show_prod_notes },
         { id: "reminders" as SubTab, label: "Avisos", icon: Bell, enabled: settings.show_prod_reminders },
-        { id: "meetings" as SubTab, label: "Agenda", icon: CalendarClock, enabled: settings.show_prod_meetings },
       ].filter((item) => item.enabled),
     [
       settings.show_prod_pomodoro,
       settings.show_prod_tasks,
       settings.show_prod_notes,
       settings.show_prod_reminders,
-      settings.show_prod_meetings,
     ]
   );
 
@@ -163,14 +100,6 @@ export const ProductivityTab: React.FC<ProductivityTabProps> = ({
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   });
   const [remRepeat, setRemRepeat] = useState(false);
-
-  const [meetTitle, setMeetTitle] = useState("");
-  const [meetTime, setMeetTime] = useState(() => {
-    const d = new Date(Date.now() + 20 * 60_000);
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  });
-  const [meetUrl, setMeetUrl] = useState("");
-  const icsInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeNote = notes.find((n) => n.id === activeNoteId) ?? notes[0] ?? null;
 
@@ -245,46 +174,6 @@ export const ProductivityTab: React.FC<ProductivityTabProps> = ({
       target.setDate(target.getDate() + 1);
     }
     addReminderAt(target.getTime());
-  };
-
-  const handleAddMeeting = (e: React.FormEvent) => {
-    e.preventDefault();
-    const [hhStr, mmStr] = meetTime.split(":");
-    const hh = Number(hhStr);
-    const mm = Number(mmStr);
-    if (Number.isNaN(hh) || Number.isNaN(mm)) return;
-    const target = new Date();
-    target.setHours(hh, mm, 0, 0);
-    if (target.getTime() <= Date.now() - 60_000) {
-      target.setDate(target.getDate() + 1);
-    }
-    const cleanUrl = meetUrl.trim();
-    onChangeMeetings(
-      [
-        ...meetings,
-        {
-          id: crypto.randomUUID(),
-          title: meetTitle.trim() || "Reunião",
-          start_at: target.getTime(),
-          duration_min: 30,
-          url: cleanUrl || null,
-          dismissed: false,
-        },
-      ].sort((a, b) => a.start_at - b.start_at)
-    );
-    setMeetTitle("");
-    setMeetUrl("");
-  };
-
-  const handleImportIcs = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const txt = await file.text();
-    const imported = parseIcsEvents(txt);
-    if (imported.length > 0) {
-      onChangeMeetings([...meetings, ...imported].sort((a, b) => a.start_at - b.start_at));
-    }
-    e.target.value = "";
   };
 
   const radius = 38;
@@ -690,113 +579,6 @@ export const ProductivityTab: React.FC<ProductivityTabProps> = ({
                         type="button"
                         onClick={() =>
                           onChangeReminders(reminders.filter((item) => item.id !== r.id))
-                        }
-                        className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Reuniões / Agenda */}
-      {sub === "meetings" && (
-        <div className="flex-1 min-h-0 flex flex-col gap-2">
-          <form onSubmit={handleAddMeeting} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={meetTitle}
-                onChange={(e) => setMeetTitle(e.target.value)}
-                placeholder="Título da reunião (ex: Daily)"
-                className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400/60"
-              />
-              <input
-                type="time"
-                value={meetTime}
-                onChange={(e) => setMeetTime(e.target.value)}
-                className="bg-slate-900 border border-white/10 rounded-xl px-2 py-1.5 text-xs text-white focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <input
-                type="url"
-                value={meetUrl}
-                onChange={(e) => setMeetUrl(e.target.value)}
-                placeholder="Link opcional (Meet / Zoom / Teams)"
-                className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-2.5 py-1 text-[11px] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400/60"
-              />
-              <input
-                ref={icsInputRef}
-                type="file"
-                accept=".ics"
-                onChange={(e) => void handleImportIcs(e)}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => icsInputRef.current?.click()}
-                className="px-2 py-1 rounded-xl bg-white/8 hover:bg-white/15 text-[11px] text-slate-200 flex items-center gap-1 cursor-pointer shrink-0"
-                title="Importar arquivo .ics do calendário"
-              >
-                <Upload className="w-3 h-3" />
-                <span>.ics</span>
-              </button>
-              <button
-                type="submit"
-                className="px-2.5 py-1 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add</span>
-              </button>
-            </div>
-          </form>
-
-          <div className="flex-1 min-h-0 overflow-y-auto icex-scroll flex flex-col gap-1.5 pr-1">
-            {meetings.length === 0 ? (
-              <div className="text-xs text-slate-500 text-center py-6">
-                Nenhuma reunião agendada. Adicione acima ou importe um `.ics`.
-              </div>
-            ) : (
-              meetings.map((m) => {
-                const when = new Date(m.start_at).toLocaleTimeString("pt-BR", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                });
-                const minsLeft = Math.ceil((m.start_at - Date.now()) / 60_000);
-                return (
-                  <div
-                    key={m.id}
-                    className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] border border-white/[0.06]"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-white truncate">{m.title}</div>
-                      <div className="text-[10px] text-slate-400">
-                        {when}
-                        {minsLeft > 0 && minsLeft <= 60 ? ` • em ${minsLeft}m` : ""}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {m.url && (
-                        <button
-                          type="button"
-                          onClick={() => void invoke("open_external_url", { url: m.url })}
-                          className="px-2 py-1 rounded-lg bg-sky-400/20 hover:bg-sky-400/35 text-[10px] text-sky-200 flex items-center gap-1 cursor-pointer"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          <span>Entrar</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onChangeMeetings(meetings.filter((item) => item.id !== m.id))
                         }
                         className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
                       >

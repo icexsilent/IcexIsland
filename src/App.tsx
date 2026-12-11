@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   Activity,
   Bot,
+  CalendarDays,
   CheckSquare,
   ChevronUp,
   HeartPulse,
@@ -35,6 +36,7 @@ import { IcexMascot } from "./components/IcexMascot";
 import { CollapsedPill } from "./components/CollapsedPill";
 import { AgentToast, AlertBanner } from "./components/AlertBanner";
 import { MediaTab } from "./components/tabs/MediaTab";
+import { AgendaTab } from "./components/tabs/AgendaTab";
 import { ProductivityTab } from "./components/tabs/ProductivityTab";
 import { WellnessTab } from "./components/tabs/WellnessTab";
 import { ToolsTab } from "./components/tabs/ToolsTab";
@@ -91,6 +93,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   default_tab: "media",
   remember_last_tab: true,
   enable_media: true,
+  enable_agenda: true,
   enable_productivity: true,
   enable_wellness: true,
   enable_tools: true,
@@ -98,12 +101,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   enable_agents: true,
   show_media_volume: true,
   show_media_ambient: true,
+  show_agenda_weather: true,
+  show_agenda_calendar: true,
+  show_agenda_meetings: true,
   default_prod_subtab: "pomodoro",
   show_prod_pomodoro: true,
   show_prod_tasks: true,
   show_prod_notes: true,
   show_prod_reminders: true,
-  show_prod_meetings: true,
   default_tool_subtab: "clipboard",
   show_tool_clipboard: true,
   show_tool_desktop: true,
@@ -111,7 +116,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   show_sys_cpu_ram: true,
   show_sys_battery: true,
   show_sys_disks: true,
-  show_sys_weather: true,
   show_agents_webhook: true,
   pill_show_clock: true,
   pill_show_weather: true,
@@ -285,6 +289,7 @@ export function App() {
         const startTab = mergedSettings.default_tab as IslandTab;
         const tabEnabledMap: Record<IslandTab, boolean> = {
           media: mergedSettings.enable_media,
+          agenda: mergedSettings.enable_agenda,
           productivity: mergedSettings.enable_productivity,
           wellness: mergedSettings.enable_wellness,
           tools: mergedSettings.enable_tools,
@@ -295,7 +300,7 @@ export function App() {
         if (tabEnabledMap[startTab]) {
           setActiveTab(startTab);
         } else {
-          const first = (["media", "productivity", "wellness", "tools", "system", "agents"] as IslandTab[]).find(
+          const first = (["media", "agenda", "productivity", "wellness", "tools", "system", "agents"] as IslandTab[]).find(
             (t) => tabEnabledMap[t]
           );
           setActiveTab(first ?? "settings");
@@ -591,7 +596,7 @@ export function App() {
       }
 
       // Reuniões começando (<= 1 min)
-      if (data.settings.enable_productivity && data.settings.show_prod_meetings) {
+      if (data.settings.enable_agenda && data.settings.show_agenda_meetings) {
         const startingMeet = data.meetings.find(
           (m) => !m.dismissed && m.start_at <= nowMs + 60_000 && m.start_at >= nowMs - 5 * 60_000
         );
@@ -641,8 +646,8 @@ export function App() {
     data.settings.water_reminder_enabled,
     data.settings.stretch_enabled,
     data.settings.enable_wellness,
-    data.settings.enable_productivity,
-    data.settings.show_prod_meetings,
+    data.settings.enable_agenda,
+    data.settings.show_agenda_meetings,
     activeReminder,
     activeMeeting,
     wellnessAlert,
@@ -893,6 +898,7 @@ export function App() {
     () =>
       [
         { id: "media" as IslandTab, label: "Mídia", icon: Music2, enabled: data.settings.enable_media },
+        { id: "agenda" as IslandTab, label: "Agenda", icon: CalendarDays, enabled: data.settings.enable_agenda },
         { id: "productivity" as IslandTab, label: "Foco", icon: CheckSquare, enabled: data.settings.enable_productivity },
         { id: "wellness" as IslandTab, label: "Saúde", icon: HeartPulse, enabled: data.settings.enable_wellness },
         { id: "tools" as IslandTab, label: "Ferram.", icon: Wrench, enabled: data.settings.enable_tools },
@@ -901,6 +907,7 @@ export function App() {
       ].filter((t) => t.enabled),
     [
       data.settings.enable_media,
+      data.settings.enable_agenda,
       data.settings.enable_productivity,
       data.settings.enable_wellness,
       data.settings.enable_tools,
@@ -1095,7 +1102,7 @@ export function App() {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
                   const hasBadge = tab.id === "agents" && pendingPermissions.length > 0;
-                  const showTabLabel = !isSmallExpanded || active;
+                  const showTabLabel = (!isSmallExpanded && mainTabs.length <= 6) || active;
                   return (
                     <button
                       key={tab.id}
@@ -1174,6 +1181,17 @@ export function App() {
                 />
               )}
 
+              {activeTab === "agenda" && (
+                <AgendaTab
+                  settings={data.settings}
+                  weather={weather}
+                  weatherLoading={weatherLoading}
+                  onRefreshWeather={() => void fetchWeatherNow()}
+                  meetings={data.meetings}
+                  onChangeMeetings={(meetings) => setData((prev) => ({ ...prev, meetings }))}
+                />
+              )}
+
               {activeTab === "productivity" && (
                 <ProductivityTab
                   settings={data.settings}
@@ -1199,8 +1217,6 @@ export function App() {
                     setActiveReminder(r);
                     if (data.settings.sound_enabled) playReminderChime();
                   }}
-                  meetings={data.meetings}
-                  onChangeMeetings={(meetings) => setData((prev) => ({ ...prev, meetings }))}
                 />
               )}
 
@@ -1286,14 +1302,7 @@ export function App() {
               )}
 
               {activeTab === "system" && (
-                <SystemTab
-                  settings={data.settings}
-                  stats={systemStats}
-                  weather={weather}
-                  cityName={data.settings.weather_city}
-                  weatherLoading={weatherLoading}
-                  onRefreshWeather={() => void fetchWeatherNow()}
-                />
+                <SystemTab settings={data.settings} stats={systemStats} />
               )}
 
               {activeTab === "agents" && (

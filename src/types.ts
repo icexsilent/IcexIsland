@@ -18,6 +18,7 @@ export interface AppSettings {
   default_tab: IslandTab | string;
   remember_last_tab: boolean;
   enable_media: boolean;
+  enable_agenda: boolean;
   enable_productivity: boolean;
   enable_wellness: boolean;
   enable_tools: boolean;
@@ -25,12 +26,14 @@ export interface AppSettings {
   enable_agents: boolean;
   show_media_volume: boolean;
   show_media_ambient: boolean;
+  show_agenda_weather: boolean;
+  show_agenda_calendar: boolean;
+  show_agenda_meetings: boolean;
   default_prod_subtab: string;
   show_prod_pomodoro: boolean;
   show_prod_tasks: boolean;
   show_prod_notes: boolean;
   show_prod_reminders: boolean;
-  show_prod_meetings: boolean;
   default_tool_subtab: string;
   show_tool_clipboard: boolean;
   show_tool_desktop: boolean;
@@ -38,7 +41,6 @@ export interface AppSettings {
   show_sys_cpu_ram: boolean;
   show_sys_battery: boolean;
   show_sys_disks: boolean;
-  show_sys_weather: boolean;
   show_agents_webhook: boolean;
   pill_show_clock: boolean;
   pill_show_weather: boolean;
@@ -249,6 +251,7 @@ export type AmbientMode = "rain" | "brown" | "arctic" | "lofi";
 
 export type IslandTab =
   | "media"
+  | "agenda"
   | "productivity"
   | "wellness"
   | "tools"

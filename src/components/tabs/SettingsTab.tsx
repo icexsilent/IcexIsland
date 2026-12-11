@@ -63,6 +63,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     () =>
       [
         { id: "media" as IslandTab, label: "Mídia", enabled: settings.enable_media },
+        { id: "agenda" as IslandTab, label: "Agenda", enabled: settings.enable_agenda },
         { id: "productivity" as IslandTab, label: "Foco", enabled: settings.enable_productivity },
         { id: "wellness" as IslandTab, label: "Saúde", enabled: settings.enable_wellness },
         { id: "tools" as IslandTab, label: "Ferram.", enabled: settings.enable_tools },
@@ -71,6 +72,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       ].filter((t) => t.enabled),
     [
       settings.enable_media,
+      settings.enable_agenda,
       settings.enable_productivity,
       settings.enable_wellness,
       settings.enable_tools,
@@ -182,10 +184,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 Abas visíveis na ilha
               </div>
               {renderToggle("enable_media", "Mídia & Sons Lo-fi")}
-              {renderToggle("enable_productivity", "Foco (Pomodoro, Tarefas, Notas, Agenda)")}
+              {renderToggle("enable_agenda", "Agenda (Clima, Calendário e Reuniões)")}
+              {renderToggle("enable_productivity", "Foco (Pomodoro, Tarefas, Notas, Avisos)")}
               {renderToggle("enable_wellness", "Saúde (Hidratação, Olhos, Alongamento)")}
               {renderToggle("enable_tools", "Ferramentas (Clipboard, Desktop, Ditado)")}
-              {renderToggle("enable_system", "Sistema & Clima")}
+              {renderToggle("enable_system", "Sistema (CPU, RAM, Bateria, Discos)")}
               {renderToggle("enable_agents", "Agentes de IA locais")}
             </div>
 
@@ -200,6 +203,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       {renderToggle("show_media_volume", "Controle de Volume Master")}
                       {renderToggle("show_media_ambient", "Player de Sons de Foco / Lo-fi")}
                       {renderToggle("show_lyrics", "Exibir bloco de Letras sincronizadas")}
+                    </div>
+                  ),
+                },
+                {
+                  id: "agenda",
+                  title: "Sub-recursos: Agenda",
+                  body: (
+                    <div className="flex flex-col gap-1.5">
+                      {renderToggle("show_agenda_weather", "Card de Clima (estilo iPhone)")}
+                      {renderToggle("show_agenda_calendar", "Calendário mensal interativo")}
+                      {renderToggle("show_agenda_meetings", "Lista de compromissos / .ics")}
                     </div>
                   ),
                 },
@@ -219,14 +233,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                           <option value="tasks">Tarefas</option>
                           <option value="notes">Notas</option>
                           <option value="reminders">Avisos</option>
-                          <option value="meetings">Agenda</option>
                         </select>
                       </div>
                       {renderToggle("show_prod_pomodoro", "Pomodoro")}
                       {renderToggle("show_prod_tasks", "Tarefas")}
                       {renderToggle("show_prod_notes", "Notas rápidas")}
                       {renderToggle("show_prod_reminders", "Lembretes")}
-                      {renderToggle("show_prod_meetings", "Agenda / Reuniões")}
                     </div>
                   ),
                 },
@@ -261,7 +273,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       {renderToggle("show_sys_cpu_ram", "Cards de CPU e RAM")}
                       {renderToggle("show_sys_battery", "Status de Bateria / Energia")}
                       {renderToggle("show_sys_disks", "Uso de Discos")}
-                      {renderToggle("show_sys_weather", "Card de Clima")}
                       {renderToggle("show_agents_webhook", "Painel de Webhooks em Agentes")}
                     </div>
                   ),

@@ -124,8 +124,8 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
   if (
     upcomingMeeting &&
     settings.pill_show_meeting_countdown &&
-    settings.enable_productivity &&
-    settings.show_prod_meetings
+    settings.enable_agenda &&
+    settings.show_agenda_meetings
   ) {
     const mins = Math.max(1, Math.ceil((upcomingMeeting.start_at - Date.now()) / 60_000));
     return (
@@ -289,7 +289,11 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
   }
 
   // 8. Estado ocioso modular
-  const showWeather = settings.pill_show_weather && settings.show_sys_weather && weather !== null;
+  const showWeather =
+    settings.pill_show_weather &&
+    settings.enable_agenda &&
+    settings.show_agenda_weather &&
+    weather !== null;
   const showHydration = settings.pill_show_hydration && settings.enable_wellness;
   const showCpu = settings.pill_show_cpu && settings.show_sys_cpu_ram && systemStats !== null;
   const hasRightWidgets = showWeather || showHydration || showCpu;

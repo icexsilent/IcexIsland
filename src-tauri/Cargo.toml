@@ -1,6 +1,6 @@
 [package]
 name = "icex-island"
-version = "0.3.1"
+version = "0.4.0"
 description = "Dynamic Island pessoal leve para Windows com Mídia, Produtividade, Sistema e Agentes de IA"
 authors = ["Icex"]
 edition = "2021"
