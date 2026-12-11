@@ -66,6 +66,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         { id: "agenda" as IslandTab, label: "Agenda", enabled: settings.enable_agenda },
         { id: "productivity" as IslandTab, label: "Foco", enabled: settings.enable_productivity },
         { id: "wellness" as IslandTab, label: "Saúde", enabled: settings.enable_wellness },
+        { id: "desktop" as IslandTab, label: "Desktop", enabled: settings.enable_desktop },
         { id: "tools" as IslandTab, label: "Ferram.", enabled: settings.enable_tools },
         { id: "system" as IslandTab, label: "Sistema", enabled: settings.enable_system },
         { id: "agents" as IslandTab, label: "Agentes", enabled: settings.enable_agents },
@@ -75,6 +76,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       settings.enable_agenda,
       settings.enable_productivity,
       settings.enable_wellness,
+      settings.enable_desktop,
       settings.enable_tools,
       settings.enable_system,
       settings.enable_agents,
@@ -187,7 +189,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               {renderToggle("enable_agenda", "Agenda (Clima, Calendário e Reuniões)")}
               {renderToggle("enable_productivity", "Foco (Pomodoro, Tarefas, Notas, Avisos)")}
               {renderToggle("enable_wellness", "Saúde (Hidratação, Olhos, Alongamento)")}
-              {renderToggle("enable_tools", "Ferramentas (Clipboard, Desktop, Ditado)")}
+              {renderToggle("enable_desktop", "Desktop (Modo Clean, Alfabética e Pastas)")}
+              {renderToggle("enable_tools", "Ferramentas (Clipboard e Ditado por Voz)")}
               {renderToggle("enable_system", "Sistema (CPU, RAM, Bateria, Discos)")}
               {renderToggle("enable_agents", "Agentes de IA locais")}
             </div>
@@ -243,6 +246,31 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   ),
                 },
                 {
+                  id: "desktop",
+                  title: "Sub-recursos: Desktop",
+                  body: (
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-slate-300 pb-1">
+                        <span>Sub-aba padrão</span>
+                        <select
+                          value={settings.default_desktop_subtab}
+                          onChange={(e) =>
+                            onUpdateSettings({ default_desktop_subtab: e.target.value })
+                          }
+                          className="bg-slate-900 border border-white/10 rounded-lg px-2 py-0.5 text-[10.5px] text-white"
+                        >
+                          <option value="clean">Modo Clean</option>
+                          <option value="sort">Ordenar Ícones</option>
+                          <option value="folders">Organizar em Pastas</option>
+                        </select>
+                      </div>
+                      {renderToggle("show_desktop_clean", "Modo Clean (ocultar ícones / arquivar)")}
+                      {renderToggle("show_desktop_sort", "Ordenação Alfabética / Nativa (sem pastas)")}
+                      {renderToggle("show_desktop_folders", "Organizar em Pastas por categoria")}
+                    </div>
+                  ),
+                },
+                {
                   id: "tools",
                   title: "Sub-recursos: Ferramentas",
                   body: (
@@ -255,12 +283,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                           className="bg-slate-900 border border-white/10 rounded-lg px-2 py-0.5 text-[10.5px] text-white"
                         >
                           <option value="clipboard">Clipboard</option>
-                          <option value="desktop">Desktop</option>
                           <option value="dictation">Voz / Ditado</option>
                         </select>
                       </div>
                       {renderToggle("show_tool_clipboard", "Histórico do Clipboard")}
-                      {renderToggle("show_tool_desktop", "Organizador de Desktop")}
                       {renderToggle("show_tool_dictation", "Ditado por Voz (pt-BR)")}
                     </div>
                   ),

@@ -1,23 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Check,
   ClipboardList,
   Copy,
-  FolderKanban,
   ListTodo,
   Mic,
   MicOff,
   NotebookPen,
   Pin,
   PinOff,
-  RefreshCw,
-  RotateCcw,
   Search,
-  Sparkles,
   Trash2,
 } from "lucide-react";
-import { AppSettings, ClipboardItem, DesktopPreview } from "../../types";
+import { AppSettings, ClipboardItem } from "../../types";
 
 interface ToolsTabProps {
   settings: AppSettings;
@@ -28,7 +24,7 @@ interface ToolsTabProps {
   onDictationListeningChange: (listening: boolean) => void;
 }
 
-type ToolSubTab = "clipboard" | "desktop" | "dictation";
+type ToolSubTab = "clipboard" | "dictation";
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -69,10 +65,9 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({
     () =>
       [
         { id: "clipboard" as ToolSubTab, label: "Clipboard", icon: ClipboardList, enabled: settings.show_tool_clipboard },
-        { id: "desktop" as ToolSubTab, label: "Desktop", icon: FolderKanban, enabled: settings.show_tool_desktop },
         { id: "dictation" as ToolSubTab, label: "Voz / Ditado", icon: Mic, enabled: settings.show_tool_dictation },
       ].filter((item) => item.enabled),
-    [settings.show_tool_clipboard, settings.show_tool_desktop, settings.show_tool_dictation]
+    [settings.show_tool_clipboard, settings.show_tool_dictation]
   );
 
   const initialSub = useMemo(() => {
@@ -94,12 +89,6 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({
   const [clipSearch, setClipSearch] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Desktop Organizer
-  const [keepShortcuts, setKeepShortcuts] = useState(true);
-  const [preview, setPreview] = useState<DesktopPreview | null>(null);
-  const [desktopBusy, setDesktopBusy] = useState(false);
-  const [desktopStatus, setDesktopStatus] = useState<string | null>(null);
-
   // Ditado por Voz
   const [dictationText, setDictationText] = useState("");
   const [interimText, setInterimText] = useState("");
@@ -107,23 +96,6 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [dictCopied, setDictCopied] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-
-  const loadDesktopPreview = useCallback(async () => {
-    try {
-      const res = await invoke<DesktopPreview>("preview_desktop_organize", {
-        keepShortcuts,
-      });
-      setPreview(res);
-    } catch (err) {
-      setDesktopStatus(String(err));
-    }
-  }, [keepShortcuts]);
-
-  useEffect(() => {
-    if (sub === "desktop") {
-      void loadDesktopPreview();
-    }
-  }, [sub, loadDesktopPreview]);
 
   useEffect(() => {
     return () => {
@@ -145,42 +117,6 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({
       setTimeout(() => setCopiedId(null), 1500);
     } catch {
       void navigator.clipboard.writeText(item.text);
-    }
-  };
-
-  const handleOrganizeDesktop = async () => {
-    setDesktopBusy(true);
-    setDesktopStatus(null);
-    try {
-      const moved = await invoke<number>("organize_desktop", { keepShortcuts });
-      setDesktopStatus(
-        moved > 0
-          ? `${moved} arquivo(s) organizados em pastas por categoria.`
-          : "Nenhum arquivo solto para organizar."
-      );
-      await loadDesktopPreview();
-    } catch (err) {
-      setDesktopStatus(`Erro: ${String(err)}`);
-    } finally {
-      setDesktopBusy(false);
-    }
-  };
-
-  const handleUndoDesktop = async () => {
-    setDesktopBusy(true);
-    setDesktopStatus(null);
-    try {
-      const restored = await invoke<number>("undo_desktop_organize");
-      setDesktopStatus(
-        restored > 0
-          ? `${restored} arquivo(s) restaurados para a Área de Trabalho.`
-          : "Nada para desfazer."
-      );
-      await loadDesktopPreview();
-    } catch (err) {
-      setDesktopStatus(`Erro ao desfazer: ${String(err)}`);
-    } finally {
-      setDesktopBusy(false);
     }
   };
 
@@ -404,88 +340,6 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({
                 </div>
               ))
             )}
-          </div>
-        </div>
-      )}
-
-      {/* Organizador do Desktop */}
-      {sub === "desktop" && (
-        <div className="flex-1 min-h-0 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 px-1">
-            <div className="text-[10.5px] text-slate-400 truncate">
-              {preview ? preview.desktop_path : "Analisando Área de Trabalho..."}
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadDesktopPreview()}
-              className="p-1 rounded-lg bg-white/8 hover:bg-white/15 text-slate-300 cursor-pointer shrink-0"
-              title="Atualizar preview"
-            >
-              <RefreshCw className="w-3 h-3" />
-            </button>
-          </div>
-
-          <label className="flex items-center gap-2 text-[11px] text-slate-300 px-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={keepShortcuts}
-              onChange={(e) => setKeepShortcuts(e.target.checked)}
-              className="accent-sky-400"
-            />
-            <span>Manter atalhos (.lnk / .url) na Área de Trabalho</span>
-          </label>
-
-          <div className="flex-1 min-h-0 overflow-y-auto icex-scroll grid grid-cols-2 gap-1.5 content-start pr-1">
-            {preview && preview.categories.length > 0 ? (
-              preview.categories.map((cat) => (
-                <div
-                  key={cat.category}
-                  className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]"
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold text-white">
-                    <span>{cat.category}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-400/20 text-sky-200">
-                      {cat.count}
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 truncate mt-1">
-                    {cat.sample_files.join(", ")}
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="col-span-2 text-xs text-slate-400 text-center py-8 bg-white/[0.03] rounded-2xl border border-white/[0.05]">
-                Área de Trabalho já está limpa! Nenhum arquivo solto encontrado.
-              </div>
-            )}
-          </div>
-
-          {desktopStatus && (
-            <div className="text-[11px] text-sky-200 bg-sky-500/12 border border-sky-400/20 rounded-xl px-2.5 py-1.5">
-              {desktopStatus}
-            </div>
-          )}
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={desktopBusy || !preview || preview.total_files === 0}
-              onClick={() => void handleOrganizeDesktop()}
-              className="flex-1 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 disabled:opacity-40 text-slate-950 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Organizar ({preview?.total_files ?? 0})</span>
-            </button>
-            <button
-              type="button"
-              disabled={desktopBusy || !preview?.can_undo}
-              onClick={() => void handleUndoDesktop()}
-              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/18 disabled:opacity-35 text-slate-100 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-              title="Restaurar arquivos para o local original"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Desfazer</span>
-            </button>
           </div>
         </div>
       )}

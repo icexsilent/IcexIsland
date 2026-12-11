@@ -505,6 +505,11 @@ pub fn run() {
             tools::preview_desktop_organize,
             tools::organize_desktop,
             tools::undo_desktop_organize,
+            tools::get_desktop_state,
+            tools::set_desktop_icons_visible,
+            tools::sort_desktop_icons,
+            tools::set_desktop_layout_flag,
+            tools::archive_desktop_clean,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

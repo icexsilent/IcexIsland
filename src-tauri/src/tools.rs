@@ -3,14 +3,27 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
-use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND};
-use windows::Win32::System::Com::CoTaskMemFree;
+use windows::core::{w, Interface, PCWSTR, VARIANT};
+use windows::Win32::Foundation::{BOOL, HANDLE, HGLOBAL, HWND, LPARAM, WPARAM};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IServiceProvider, CLSCTX_ALL,
+    COINIT_APARTMENTTHREADED,
+};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber, OpenClipboard,
     SetClipboardData,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
+use windows::Win32::UI::Shell::PropertiesSystem::{PSGetPropertyKeyFromName, PROPERTYKEY};
+use windows::Win32::UI::Shell::{
+    FOLDERID_Desktop, IFolderView2, IShellBrowser, IShellWindows, SHGetKnownFolderPath,
+    ShellWindows, CSIDL_DESKTOP, FWF_AUTOARRANGE, FWF_NOICONS, FWF_SNAPTOGRID, KNOWN_FOLDER_FLAG,
+    SID_STopLevelBrowser, SORTCOLUMN, SORT_ASCENDING, SORT_DESCENDING, SWC_DESKTOP,
+    SWFO_NEEDDISPATCH,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, FindWindowExW, FindWindowW, IsWindowVisible, SendMessageW, WM_COMMAND,
+};
 
 const CF_UNICODETEXT_ID: u32 = 13;
 
@@ -341,4 +354,255 @@ pub fn undo_desktop_organize(app: AppHandle) -> Result<usize, String> {
 
     let _ = fs::remove_file(undo_path);
     Ok(restored)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DesktopState {
+    pub icons_visible: bool,
+    pub auto_arrange: bool,
+    pub snap_to_grid: bool,
+}
+
+unsafe extern "system" fn enum_workerw_defview_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    if let Ok(defview) = FindWindowExW(hwnd, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
+    {
+        if !defview.0.is_null() {
+            let out_ptr = lparam.0 as *mut isize;
+            if !out_ptr.is_null() {
+                *out_ptr = defview.0 as isize;
+            }
+            return BOOL(0);
+        }
+    }
+    BOOL(1)
+}
+
+fn find_desktop_defview() -> Option<(HWND, HWND)> {
+    unsafe {
+        let mut defview = HWND::default();
+        if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
+            if !progman.0.is_null() {
+                if let Ok(dv) =
+                    FindWindowExW(progman, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
+                {
+                    if !dv.0.is_null() {
+                        defview = dv;
+                    }
+                }
+            }
+        }
+
+        if defview.0.is_null() {
+            let mut found_raw: isize = 0;
+            let _ = EnumWindows(
+                Some(enum_workerw_defview_proc),
+                LPARAM(&mut found_raw as *mut isize as isize),
+            );
+            if found_raw != 0 {
+                defview = HWND(found_raw as *mut _);
+            }
+        }
+
+        if defview.0.is_null() {
+            return None;
+        }
+
+        let listview = FindWindowExW(defview, HWND::default(), w!("SysListView32"), PCWSTR::null())
+            .unwrap_or_default();
+        Some((defview, listview))
+    }
+}
+
+fn with_desktop_folder_view<T, F>(f: F) -> Result<T, String>
+where
+    F: FnOnce(&IFolderView2) -> Result<T, String> + Send + 'static,
+    T: Send + 'static,
+{
+    let handle = std::thread::spawn(move || unsafe {
+        let co_init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let should_uninit = co_init.is_ok();
+
+        let result = (|| -> Result<T, String> {
+            let shell_windows: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL)
+                .map_err(|e| format!("Falha ao acessar ShellWindows: {e}"))?;
+
+            let loc = VARIANT::from(CSIDL_DESKTOP as i32);
+            let empty = VARIANT::new();
+            let mut hwnd_out: i32 = 0;
+
+            let dispatch = shell_windows
+                .FindWindowSW(&loc, &empty, SWC_DESKTOP, &mut hwnd_out, SWFO_NEEDDISPATCH)
+                .map_err(|e| format!("Falha ao localizar visão da Área de Trabalho: {e}"))?;
+
+            let sp: IServiceProvider = dispatch
+                .cast()
+                .map_err(|e| format!("Falha ao consultar IServiceProvider: {e}"))?;
+
+            let browser: IShellBrowser = sp
+                .QueryService(&SID_STopLevelBrowser)
+                .map_err(|e| format!("Falha ao consultar IShellBrowser: {e}"))?;
+
+            let shell_view = browser
+                .QueryActiveShellView()
+                .map_err(|e| format!("Falha ao consultar IShellView ativo: {e}"))?;
+
+            let folder_view: IFolderView2 = shell_view
+                .cast()
+                .map_err(|e| format!("Falha ao obter IFolderView2: {e}"))?;
+
+            f(&folder_view)
+        })();
+
+        if should_uninit {
+            CoUninitialize();
+        }
+        result
+    });
+
+    handle
+        .join()
+        .map_err(|_| "Thread COM da Área de Trabalho falhou".to_string())?
+}
+
+fn read_desktop_state_internal() -> DesktopState {
+    let flags_res = with_desktop_folder_view(|fv| unsafe {
+        fv.GetCurrentFolderFlags()
+            .map_err(|e| format!("Falha ao ler flags do Desktop: {e}"))
+    });
+    let flags = flags_res.unwrap_or(0);
+
+    let icons_visible = if let Some((_, listview)) = find_desktop_defview() {
+        if !listview.0.is_null() {
+            unsafe { IsWindowVisible(listview).as_bool() }
+        } else {
+            (flags & (FWF_NOICONS.0 as u32)) == 0
+        }
+    } else {
+        (flags & (FWF_NOICONS.0 as u32)) == 0
+    };
+
+    DesktopState {
+        icons_visible,
+        auto_arrange: (flags & (FWF_AUTOARRANGE.0 as u32)) != 0,
+        snap_to_grid: (flags & (FWF_SNAPTOGRID.0 as u32)) != 0,
+    }
+}
+
+#[tauri::command]
+pub fn get_desktop_state() -> Result<DesktopState, String> {
+    Ok(read_desktop_state_internal())
+}
+
+#[tauri::command]
+pub fn set_desktop_icons_visible(visible: bool) -> Result<DesktopState, String> {
+    if let Some((defview, listview)) = find_desktop_defview() {
+        let current = if !listview.0.is_null() {
+            unsafe { IsWindowVisible(listview).as_bool() }
+        } else {
+            read_desktop_state_internal().icons_visible
+        };
+        if current != visible {
+            unsafe {
+                let _ = SendMessageW(defview, WM_COMMAND, WPARAM(0x7402), LPARAM(0));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    } else {
+        with_desktop_folder_view(move |fv| unsafe {
+            let mask = FWF_NOICONS.0 as u32;
+            fv.SetCurrentFolderFlags(mask, if visible { 0 } else { mask })
+                .map_err(|e| format!("Falha ao alterar visibilidade dos ícones: {e}"))
+        })?;
+    }
+
+    Ok(read_desktop_state_internal())
+}
+
+#[tauri::command]
+pub fn sort_desktop_icons(by: String, ascending: bool) -> Result<DesktopState, String> {
+    let prop_name = match by.as_str() {
+        "type" => w!("System.ItemTypeText"),
+        "date" => w!("System.DateModified"),
+        "size" => w!("System.Size"),
+        _ => w!("System.ItemNameDisplay"),
+    };
+
+    let mut propkey = PROPERTYKEY::default();
+    unsafe {
+        PSGetPropertyKeyFromName(prop_name, &mut propkey)
+            .map_err(|e| format!("Falha ao resolver propriedade de ordenação: {e}"))?;
+    }
+    let direction = if ascending {
+        SORT_ASCENDING
+    } else {
+        SORT_DESCENDING
+    };
+
+    with_desktop_folder_view(move |fv| unsafe {
+        fv.SetSortColumns(&[SORTCOLUMN { propkey, direction }])
+            .map_err(|e| format!("Falha ao ordenar ícones da Área de Trabalho: {e}"))
+    })?;
+
+    Ok(read_desktop_state_internal())
+}
+
+#[tauri::command]
+pub fn set_desktop_layout_flag(flag: String, enabled: bool) -> Result<DesktopState, String> {
+    let mask = match flag.as_str() {
+        "auto_arrange" => FWF_AUTOARRANGE.0 as u32,
+        "snap_to_grid" => FWF_SNAPTOGRID.0 as u32,
+        other => return Err(format!("Flag de layout desconhecida: {other}")),
+    };
+
+    with_desktop_folder_view(move |fv| unsafe {
+        fv.SetCurrentFolderFlags(mask, if enabled { mask } else { 0 })
+            .map_err(|e| format!("Falha ao atualizar organização da Área de Trabalho: {e}"))
+    })?;
+
+    Ok(read_desktop_state_internal())
+}
+
+#[tauri::command]
+pub fn archive_desktop_clean(app: AppHandle, keep_shortcuts: bool) -> Result<usize, String> {
+    let desktop = resolve_desktop_dir()?;
+    let loose = collect_loose_files(&desktop, keep_shortcuts)?;
+    if loose.is_empty() {
+        return Ok(0);
+    }
+
+    let target_dir = desktop.join("_DesktopClean");
+    let mut created_dirs = Vec::new();
+    if !target_dir.exists() {
+        fs::create_dir_all(&target_dir)
+            .map_err(|e| format!("Erro ao criar pasta _DesktopClean: {e}"))?;
+        created_dirs.push(target_dir.to_string_lossy().to_string());
+    }
+
+    let mut moves = Vec::new();
+    for (src, _) in loose {
+        let Some(fname) = src.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let dest = unique_dest_path(&target_dir, fname);
+        if fs::rename(&src, &dest).is_ok() {
+            moves.push(MoveRecord {
+                from: src.to_string_lossy().to_string(),
+                to: dest.to_string_lossy().to_string(),
+            });
+        }
+    }
+
+    if !moves.is_empty() {
+        let manifest = UndoManifest {
+            organized_at: chrono::Utc::now().timestamp_millis(),
+            moves: moves.clone(),
+            created_dirs,
+        };
+        let undo_path = undo_file_path(&app)?;
+        let json = serde_json::to_string_pretty(&manifest)
+            .map_err(|e| format!("Erro ao serializar histórico: {e}"))?;
+        fs::write(undo_path, json).map_err(|e| format!("Erro ao salvar histórico: {e}"))?;
+    }
+
+    Ok(moves.len())
 }

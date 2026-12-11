@@ -21,6 +21,7 @@ export interface AppSettings {
   enable_agenda: boolean;
   enable_productivity: boolean;
   enable_wellness: boolean;
+  enable_desktop: boolean;
   enable_tools: boolean;
   enable_system: boolean;
   enable_agents: boolean;
@@ -34,9 +35,12 @@ export interface AppSettings {
   show_prod_tasks: boolean;
   show_prod_notes: boolean;
   show_prod_reminders: boolean;
+  default_desktop_subtab: string;
+  show_desktop_clean: boolean;
+  show_desktop_sort: boolean;
+  show_desktop_folders: boolean;
   default_tool_subtab: string;
   show_tool_clipboard: boolean;
-  show_tool_desktop: boolean;
   show_tool_dictation: boolean;
   show_sys_cpu_ram: boolean;
   show_sys_battery: boolean;
@@ -242,6 +246,12 @@ export interface DesktopPreview {
   last_organized_at: number | null;
 }
 
+export interface DesktopState {
+  icons_visible: boolean;
+  auto_arrange: boolean;
+  snap_to_grid: boolean;
+}
+
 export type WellnessAlert =
   | { kind: "water" }
   | { kind: "eye"; remainingSecs: number }
@@ -254,6 +264,7 @@ export type IslandTab =
   | "agenda"
   | "productivity"
   | "wellness"
+  | "desktop"
   | "tools"
   | "system"
   | "agents"

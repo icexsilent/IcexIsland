@@ -4,6 +4,23 @@ Histórico completo de versões, melhorias e correções do **IcexIsland** (Dyna
 
 ---
 
+## v0.5.0 — Módulo Dedicado Desktop (Modo Clean, Alfabética e Pastas)
+- **Data:** 11/12/2026
+- **GitHub Release:** [v0.5.0](https://github.com/icexsilent/IcexIsland/releases/tag/v0.5.0) · [`IcexIsland-0.5.0-setup.exe`](releases/IcexIsland-0.5.0-setup.exe) (`3,36 MB`)
+
+### Novidades e Melhorias
+- **Nova aba dedicada `Desktop` (`DesktopTab.tsx`):** promovida para módulo independente com 3 sub-abas configuráveis (`Clean`, `Ordenar`, `Pastas`):
+  - **Modo Clean (`clean`):**
+    - **Modo Clean Visual:** alterna instantaneamente entre exibir e ocultar todos os ícones da Área de Trabalho do Windows (`SHELLDLL_DefView` `WM_COMMAND 0x7402` + leitura real via `IsWindowVisible(SysListView32)`) sem apagar nenhum arquivo.
+    - **Arquivar soltos em pasta única (`_DesktopClean`):** limpa arquivos soltos com 1 clique mantendo atalhos (`.lnk`/`.url`) opcionais e suporte completo a **Desfazer**.
+  - **Ordenar Ícones sem criar pastas (`sort`):**
+    - Ordenação nativa do Windows Explorer via COM (`IShellWindows` → `IShellBrowser` → `IFolderView2::SetSortColumns`) em **Ordem Alfabética A → Z**, **Z → A**, **Por Tipo**, **Mais Recentes** e **Maior Tamanho**, sem mover arquivos nem criar pastas.
+    - Toggles diretos para **Organizar ícones automaticamente** (`FWF_AUTOARRANGE`) e **Alinhar ícones à grade** (`FWF_SNAPTOGRID`).
+  - **Organizar em Pastas (`folders`):** organizador por categoria (*Imagens*, *Documentos*, *Vídeos*, *Áudios*, *Compactados*, *Instaladores*, *Código*, *Outros*) com preview e **Desfazer** completo (`desktop_undo.json`).
+- **Modularidade completa:** novos toggles em **Configurações > Módulos** (`enable_desktop`, `default_desktop_subtab`, `show_desktop_clean`, `show_desktop_sort`, `show_desktop_folders`), mantendo a aba **Ferramentas** focada em **Clipboard** e **Voz / Ditado**.
+
+---
+
 ## v0.4.2 — Entalhe (Notch) em SVG Único Contínuo
 - **Data:** 11/12/2026
 - **GitHub Release:** [v0.4.2](https://github.com/icexsilent/IcexIsland/releases/tag/v0.4.2) · [`IcexIsland-0.4.2-setup.exe`](releases/IcexIsland-0.4.2-setup.exe) (`3,36 MB`)

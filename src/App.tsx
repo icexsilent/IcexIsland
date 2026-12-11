@@ -8,6 +8,7 @@ import {
   CheckSquare,
   ChevronUp,
   HeartPulse,
+  Monitor,
   Music2,
   Settings,
   Wrench,
@@ -39,6 +40,7 @@ import { MediaTab } from "./components/tabs/MediaTab";
 import { AgendaTab } from "./components/tabs/AgendaTab";
 import { ProductivityTab } from "./components/tabs/ProductivityTab";
 import { WellnessTab } from "./components/tabs/WellnessTab";
+import { DesktopTab } from "./components/tabs/DesktopTab";
 import { ToolsTab } from "./components/tabs/ToolsTab";
 import { SystemTab } from "./components/tabs/SystemTab";
 import { AgentsTab } from "./components/tabs/AgentsTab";
@@ -97,6 +99,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   enable_agenda: true,
   enable_productivity: true,
   enable_wellness: true,
+  enable_desktop: true,
   enable_tools: true,
   enable_system: true,
   enable_agents: true,
@@ -110,9 +113,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   show_prod_tasks: true,
   show_prod_notes: true,
   show_prod_reminders: true,
+  default_desktop_subtab: "clean",
+  show_desktop_clean: true,
+  show_desktop_sort: true,
+  show_desktop_folders: true,
   default_tool_subtab: "clipboard",
   show_tool_clipboard: true,
-  show_tool_desktop: true,
   show_tool_dictation: true,
   show_sys_cpu_ram: true,
   show_sys_battery: true,
@@ -297,6 +303,7 @@ export function App() {
           agenda: mergedSettings.enable_agenda,
           productivity: mergedSettings.enable_productivity,
           wellness: mergedSettings.enable_wellness,
+          desktop: mergedSettings.enable_desktop,
           tools: mergedSettings.enable_tools,
           system: mergedSettings.enable_system,
           agents: mergedSettings.enable_agents,
@@ -305,7 +312,7 @@ export function App() {
         if (tabEnabledMap[startTab]) {
           setActiveTab(startTab);
         } else {
-          const first = (["media", "agenda", "productivity", "wellness", "tools", "system", "agents"] as IslandTab[]).find(
+          const first = (["media", "agenda", "productivity", "wellness", "desktop", "tools", "system", "agents"] as IslandTab[]).find(
             (t) => tabEnabledMap[t]
           );
           setActiveTab(first ?? "settings");
@@ -906,6 +913,7 @@ export function App() {
         { id: "agenda" as IslandTab, label: "Agenda", icon: CalendarDays, enabled: data.settings.enable_agenda },
         { id: "productivity" as IslandTab, label: "Foco", icon: CheckSquare, enabled: data.settings.enable_productivity },
         { id: "wellness" as IslandTab, label: "Saúde", icon: HeartPulse, enabled: data.settings.enable_wellness },
+        { id: "desktop" as IslandTab, label: "Desktop", icon: Monitor, enabled: data.settings.enable_desktop },
         { id: "tools" as IslandTab, label: "Ferram.", icon: Wrench, enabled: data.settings.enable_tools },
         { id: "system" as IslandTab, label: "Sistema", icon: Activity, enabled: data.settings.enable_system },
         { id: "agents" as IslandTab, label: "Agentes", icon: Bot, enabled: data.settings.enable_agents },
@@ -915,6 +923,7 @@ export function App() {
       data.settings.enable_agenda,
       data.settings.enable_productivity,
       data.settings.enable_wellness,
+      data.settings.enable_desktop,
       data.settings.enable_tools,
       data.settings.enable_system,
       data.settings.enable_agents,
@@ -1259,6 +1268,8 @@ export function App() {
                   }}
                 />
               )}
+
+              {activeTab === "desktop" && <DesktopTab settings={data.settings} />}
 
               {activeTab === "tools" && (
                 <ToolsTab
