@@ -1,11 +1,11 @@
-# IcexIsland v0.4.1
+# IcexIsland v0.4.2
 
 Dynamic Island pessoal e leve para Windows construída em **Tauri v2 (Rust)** + **React + TypeScript + Tailwind CSS**, com entalhe superior estilo iPhone, tamanhos configuráveis e mascote animado inspirado no projeto **IcexStream**.
 
 ## Download e Instalação (Windows 10/11 64-bit)
 
-1. Baixe o instalador na aba **Releases** (`v0.4.1`) ou diretamente em [`releases/IcexIsland-0.4.1-setup.exe`](releases/IcexIsland-0.4.1-setup.exe).
-2. Execute o `IcexIsland-0.4.1-setup.exe`.
+1. Baixe o instalador na aba **Releases** (`v0.4.2`) ou diretamente em [`releases/IcexIsland-0.4.2-setup.exe`](releases/IcexIsland-0.4.2-setup.exe).
+2. Execute o `IcexIsland-0.4.2-setup.exe`.
    > **Nota do Windows SmartScreen:** por ser um executável independente sem certificado comercial pago, o Windows pode mostrar *"O Windows protegeu o computador"*. Clique em **Mais informações** → **Executar assim mesmo**.
 3. Depois de instalado e aberto, encoste o mouse no **topo máximo central** da tela para revelar o entalhe e clique nele para expandir (ou use o ícone na bandeja do sistema).
 4. Clique na engrenagem (**Configurações**) para personalizar módulos, widgets da pílula/entalhe, tamanho estendido (**Mini / Compacto / Médio / Grande**), temas e comportamento de auto-ocultar.
@@ -61,6 +61,7 @@ Confira o histórico detalhado de todas as versões em [`RELEASE_NOTES.md`](RELE
 
 | Versão | Destaques | Link |
 | :--- | :--- | :--- |
+| **v0.4.2** | Entalhe (Notch) redesenhado em **SVG único contínuo** sem emenda lateral | [Release v0.4.2](https://github.com/icexsilent/IcexIsland/releases/tag/v0.4.2) |
 | **v0.4.1** | Aba Mídia focada em *somente mídia* por padrão + chips rápidos `+ Lo-fi` / `+ Letras` | [Release v0.4.1](https://github.com/icexsilent/IcexIsland/releases/tag/v0.4.1) |
 | **v0.4.0** | Módulo unificado **Agenda** (Clima + Calendário + Compromissos `.ics`) estilo iPhone/Mac | [Release v0.4.0](https://github.com/icexsilent/IcexIsland/releases/tag/v0.4.0) |
 | **v0.3.1** | Formato **Entalhe (iPhone)** padrão, tamanhos menores (`Mini`/`Compacto`) e guia Claude Code | [Release v0.3.1](https://github.com/icexsilent/IcexIsland/releases/tag/v0.3.1) |

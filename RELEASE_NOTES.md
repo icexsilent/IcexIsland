@@ -4,6 +4,15 @@ Histórico completo de versões, melhorias e correções do **IcexIsland** (Dyna
 
 ---
 
+## v0.4.2 — Entalhe (Notch) em SVG Único Contínuo
+- **Data:** 11/12/2026
+- **GitHub Release:** [v0.4.2](https://github.com/icexsilent/IcexIsland/releases/tag/v0.4.2) · [`IcexIsland-0.4.2-setup.exe`](releases/IcexIsland-0.4.2-setup.exe) (`3,36 MB`)
+
+### Correções Visuais
+- **Notch sem emendas:** substituídos os três elementos separados (`svg + div + svg`) por **uma única forma SVG contínua** (`src/utils/notchPath.ts`) sincronizada a 60fps com a animação de largura/altura, corrigindo a desconexão visual do entalhe esquerdo e garantindo simetria perfeita nos dois lados.
+
+---
+
 ## v0.4.1 — Modo Somente Mídia por Padrão
 - **Data:** 11/12/2026
 - **Commit:** [`dc3000e`](https://github.com/icexsilent/IcexIsland/commit/dc3000e)

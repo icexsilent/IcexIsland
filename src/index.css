@@ -29,20 +29,11 @@ body,
 }
 
 .icex-notch-shell {
-  background: rgba(8, 12, 20, var(--icex-bg-alpha, 0.94));
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border-top: none;
-  border-left: 1px solid var(--icex-border-color, rgba(155, 231, 255, 0.18));
-  border-right: 1px solid var(--icex-border-color, rgba(155, 231, 255, 0.18));
-  border-bottom: 1px solid var(--icex-border-color, rgba(155, 231, 255, 0.18));
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  background: transparent;
+  border: none;
   transition:
     width 360ms cubic-bezier(0.32, 0.72, 0, 1),
-    height 360ms cubic-bezier(0.32, 0.72, 0, 1),
-    border-radius 360ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 240ms ease,
-    transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+    height 360ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* Scrollbar sutil */

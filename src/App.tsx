@@ -49,6 +49,7 @@ import {
   playReminderChime,
 } from "./utils/sound";
 import { setAmbientVolume, startAmbient, stopAmbient } from "./utils/ambientAudio";
+import { buildNotchPaths } from "./utils/notchPath";
 
 const STRETCH_TIPS = [
   "Gire os ombros para trás 10 vezes e relaxe o pescoço.",
@@ -161,6 +162,10 @@ const EMPTY_MEDIA: MediaInfo = {
 
 export function App() {
   const islandRef = useRef<HTMLDivElement | null>(null);
+  const notchWrapperRef = useRef<HTMLDivElement | null>(null);
+  const notchSvgRef = useRef<SVGSVGElement | null>(null);
+  const notchFillPathRef = useRef<SVGPathElement | null>(null);
+  const notchStrokePathRef = useRef<SVGPathElement | null>(null);
 
   const [expanded, setExpanded] = useState(false);
   const [isRevealed, setIsRevealed] = useState(false);
@@ -959,53 +964,51 @@ export function App() {
   const bgAlpha = Math.max(0.6, Math.min(1, data.settings.island_opacity / 100));
   const borderColor = ACCENT_BORDER_MAP[data.settings.accent_theme] ?? ACCENT_BORDER_MAP.ice;
   const notchFill = `rgba(8, 12, 20, ${bgAlpha})`;
+  const notchBottomRadius = expanded ? 22 : hasBanner ? 20 : 16;
+
+  // Sincroniza o SVG único do Notch a 60fps durante transições de largura/altura
+  useEffect(() => {
+    if (!isNotch) return;
+    const syncSvg = () => {
+      const wrap = notchWrapperRef.current;
+      const svg = notchSvgRef.current;
+      const fillEl = notchFillPathRef.current;
+      const strokeEl = notchStrokePathRef.current;
+      if (!wrap || !svg || !fillEl || !strokeEl) return;
+      const rect = wrap.getBoundingClientRect();
+      const w = Math.max(44, rect.width);
+      const h = Math.max(24, rect.height);
+      const { fillD, strokeD } = buildNotchPaths(w, h, 12, notchBottomRadius);
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      fillEl.setAttribute("d", fillD);
+      strokeEl.setAttribute("d", strokeD);
+    };
+
+    syncSvg();
+    const wrap = notchWrapperRef.current;
+    const ro = wrap ? new ResizeObserver(syncSvg) : null;
+    if (wrap && ro) ro.observe(wrap);
+
+    let rafId = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      syncSvg();
+      if (now - start < 420) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      if (ro) ro.disconnect();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [isNotch, shellWidth, shellHeight, expanded, hasBanner, notchBottomRadius]);
 
   return (
     <div className="w-screen h-screen flex justify-center items-start bg-transparent pointer-events-none">
-      <div
-        className="flex items-start"
-        style={{
-          opacity: isVisible ? 1 : 0,
-          transform: isVisible ? "translateY(0) scale(1)" : "translateY(-130%) scale(0.86)",
-          transition:
-            "opacity 240ms ease, transform 260ms cubic-bezier(0.32, 0.72, 0, 1)",
-          pointerEvents: "none",
-        }}
-      >
-        {/* Dente côncavo esquerdo do Notch estilo iPhone */}
-        {isNotch && (
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 12 12"
-            className="-mr-[1px] shrink-0 pointer-events-none"
-          >
-            <path d="M0 0 L12 0 L12 12 A12 12 0 0 0 0 0 Z" fill={notchFill} />
-            <path
-              d="M0 0.5 A11.5 11.5 0 0 1 11.5 12"
-              fill="none"
-              stroke={borderColor}
-              strokeWidth="1"
-            />
-          </svg>
-        )}
-
-        <div
-          ref={islandRef}
-          onMouseDown={touchInteraction}
-          style={
-            {
-              width: `${shellWidth}px`,
-              height: `${shellHeight}px`,
-              borderRadius: shellRadius,
-              pointerEvents: isVisible ? "auto" : "none",
-              "--icex-bg-alpha": String(bgAlpha),
-              "--icex-border-color": borderColor,
-            } as React.CSSProperties
-          }
-          className={`${isNotch ? "icex-notch-shell" : "icex-island-shell"} overflow-hidden flex flex-col`}
-        >
-        {!expanded ? (
+      {(() => {
+        const islandInnerContent = !expanded ? (
           hasBanner ? (
             <AlertBanner
               permissionRequest={activePermission}
@@ -1084,7 +1087,6 @@ export function App() {
           )
         ) : (
           <div className={`w-full h-full flex flex-col ${isSmallExpanded ? "p-2.5 gap-2" : "p-3 gap-2.5"}`}>
-            {/* Cabeçalho da Ilha Expandida */}
             <div className="flex items-center justify-between gap-1">
               <div className="flex items-center gap-1.5 shrink-0">
                 {data.settings.show_mascot && (
@@ -1096,7 +1098,6 @@ export function App() {
                   </span>
                 )}
               </div>
-
               <div className="flex items-center gap-0.5">
                 {mainTabs.map((tab) => {
                   const Icon = tab.icon;
@@ -1146,7 +1147,6 @@ export function App() {
               </div>
             </div>
 
-            {/* Conteúdo */}
             <div className="flex-1 min-h-0">
               {activeTab === "media" && (
                 <MediaTab
@@ -1162,10 +1162,7 @@ export function App() {
                   onToggleShowLyrics={() =>
                     setData((prev) => ({
                       ...prev,
-                      settings: {
-                        ...prev.settings,
-                        show_lyrics: !prev.settings.show_lyrics,
-                      },
+                      settings: { ...prev.settings, show_lyrics: !prev.settings.show_lyrics },
                     }))
                   }
                   onToggleShowAmbient={() => {
@@ -1173,10 +1170,7 @@ export function App() {
                     if (!nextVal) setAmbientPlaying(false);
                     setData((prev) => ({
                       ...prev,
-                      settings: {
-                        ...prev.settings,
-                        show_media_ambient: nextVal,
-                      },
+                      settings: { ...prev.settings, show_media_ambient: nextVal },
                     }));
                   }}
                   onVolumeChange={setVolume}
@@ -1355,27 +1349,74 @@ export function App() {
               )}
             </div>
           </div>
-        )}
-        </div>
+        );
 
-        {/* Dente côncavo direito do Notch estilo iPhone */}
-        {isNotch && (
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 12 12"
-            className="-ml-[1px] shrink-0 pointer-events-none"
+        return (
+          <div
+            className="flex items-start"
+            style={{
+              opacity: isVisible ? 1 : 0,
+              transform: isVisible ? "translateY(0) scale(1)" : "translateY(-130%) scale(0.86)",
+              transition:
+                "opacity 240ms ease, transform 260ms cubic-bezier(0.32, 0.72, 0, 1)",
+              pointerEvents: "none",
+            }}
           >
-            <path d="M0 0 L12 0 A12 12 0 0 0 0 12 Z" fill={notchFill} />
-            <path
-              d="M12 0.5 A11.5 11.5 0 0 0 0.5 12"
-              fill="none"
-              stroke={borderColor}
-              strokeWidth="1"
-            />
-          </svg>
-        )}
-      </div>
+            {isNotch ? (
+              <div
+                ref={notchWrapperRef}
+                style={{
+                  width: `${shellWidth + 24}px`,
+                  height: `${shellHeight}px`,
+                  pointerEvents: "none",
+                }}
+                className="icex-notch-shell relative"
+              >
+                <svg
+                  ref={notchSvgRef}
+                  className="absolute inset-0 w-full h-full pointer-events-none"
+                  style={{ filter: "drop-shadow(0 10px 24px rgba(0,0,0,0.55))" }}
+                >
+                  <path ref={notchFillPathRef} fill={notchFill} />
+                  <path ref={notchStrokePathRef} fill="none" stroke={borderColor} strokeWidth="1" />
+                </svg>
+                <div
+                  ref={islandRef}
+                  onMouseDown={touchInteraction}
+                  style={{
+                    marginLeft: "12px",
+                    marginRight: "12px",
+                    width: "calc(100% - 24px)",
+                    borderRadius: shellRadius,
+                    pointerEvents: isVisible ? "auto" : "none",
+                  }}
+                  className="relative z-10 h-full overflow-hidden flex flex-col"
+                >
+                  {islandInnerContent}
+                </div>
+              </div>
+            ) : (
+              <div
+                ref={islandRef}
+                onMouseDown={touchInteraction}
+                style={
+                  {
+                    width: `${shellWidth}px`,
+                    height: `${shellHeight}px`,
+                    borderRadius: shellRadius,
+                    pointerEvents: isVisible ? "auto" : "none",
+                    "--icex-bg-alpha": String(bgAlpha),
+                    "--icex-border-color": borderColor,
+                  } as React.CSSProperties
+                }
+                className="icex-island-shell overflow-hidden flex flex-col"
+              >
+                {islandInnerContent}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }
