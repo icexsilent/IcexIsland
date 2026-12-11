@@ -13,10 +13,10 @@ body,
 }
 
 .icex-island-shell {
-  background: rgba(8, 12, 20, 0.90);
+  background: rgba(8, 12, 20, var(--icex-bg-alpha, 0.90));
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(155, 231, 255, 0.18);
+  border: 1px solid var(--icex-border-color, rgba(155, 231, 255, 0.18));
   box-shadow:
     0 12px 36px rgba(0, 0, 0, 0.58),
     0 0 0 0.5px rgba(255, 255, 255, 0.06) inset;

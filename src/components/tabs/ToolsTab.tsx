@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Check,
@@ -17,11 +17,11 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { ClipboardItem, DesktopPreview } from "../../types";
+import { AppSettings, ClipboardItem, DesktopPreview } from "../../types";
 
 interface ToolsTabProps {
+  settings: AppSettings;
   clipboardHistory: ClipboardItem[];
-  clipboardMonitorEnabled: boolean;
   onChangeClipboardHistory: (next: ClipboardItem[]) => void;
   onSaveDictationAsNote: (text: string) => void;
   onSaveDictationAsTask: (text: string) => void;
@@ -57,14 +57,38 @@ interface SpeechRecognitionLike {
 }
 
 export const ToolsTab: React.FC<ToolsTabProps> = ({
+  settings,
   clipboardHistory,
-  clipboardMonitorEnabled,
   onChangeClipboardHistory,
   onSaveDictationAsNote,
   onSaveDictationAsTask,
   onDictationListeningChange,
 }) => {
-  const [sub, setSub] = useState<ToolSubTab>("clipboard");
+  const clipboardMonitorEnabled = settings.clipboard_monitor_enabled;
+  const availableSubTabs = useMemo(
+    () =>
+      [
+        { id: "clipboard" as ToolSubTab, label: "Clipboard", icon: ClipboardList, enabled: settings.show_tool_clipboard },
+        { id: "desktop" as ToolSubTab, label: "Desktop", icon: FolderKanban, enabled: settings.show_tool_desktop },
+        { id: "dictation" as ToolSubTab, label: "Voz / Ditado", icon: Mic, enabled: settings.show_tool_dictation },
+      ].filter((item) => item.enabled),
+    [settings.show_tool_clipboard, settings.show_tool_desktop, settings.show_tool_dictation]
+  );
+
+  const initialSub = useMemo(() => {
+    const def = settings.default_tool_subtab as ToolSubTab;
+    return availableSubTabs.some((t) => t.id === def)
+      ? def
+      : (availableSubTabs[0]?.id ?? "clipboard");
+  }, [settings.default_tool_subtab, availableSubTabs]);
+
+  const [sub, setSub] = useState<ToolSubTab>(initialSub);
+
+  useEffect(() => {
+    if (availableSubTabs.length > 0 && !availableSubTabs.some((t) => t.id === sub)) {
+      setSub(availableSubTabs[0].id);
+    }
+  }, [availableSubTabs, sub]);
 
   // Clipboard
   const [clipSearch, setClipSearch] = useState("");
@@ -243,32 +267,37 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({
 
   return (
     <div className="flex flex-col gap-2.5 h-full">
-      {/* Sub-abas */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-        {[
-          { id: "clipboard" as ToolSubTab, label: "Clipboard", icon: ClipboardList },
-          { id: "desktop" as ToolSubTab, label: "Desktop", icon: FolderKanban },
-          { id: "dictation" as ToolSubTab, label: "Voz / Ditado", icon: Mic },
-        ].map((item) => {
-          const Icon = item.icon;
-          const active = sub === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSub(item.id)}
-              className={`py-1.5 px-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                active
-                  ? "bg-sky-400/20 text-sky-200 border border-sky-300/25"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {availableSubTabs.length === 0 ? (
+        <div className="flex-1 rounded-2xl bg-white/[0.03] border border-white/[0.06] p-6 flex items-center justify-center text-center text-xs text-slate-400">
+          Todas as ferramentas estão ocultas. Reative em Configurações &gt; Módulos.
+        </div>
+      ) : (
+        <>
+          {/* Sub-abas */}
+          <div
+            className="grid gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/[0.06]"
+            style={{ gridTemplateColumns: `repeat(${availableSubTabs.length}, minmax(0, 1fr))` }}
+          >
+            {availableSubTabs.map((item) => {
+              const Icon = item.icon;
+              const active = sub === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSub(item.id)}
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    active
+                      ? "bg-sky-400/20 text-sky-200 border border-sky-300/25"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
       {/* Clipboard */}
       {sub === "clipboard" && (
@@ -539,6 +568,8 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({
             </button>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

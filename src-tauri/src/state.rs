@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use tauri::{AppHandle, Manager};
 
 pub struct IslandFlags {
@@ -9,6 +9,8 @@ pub struct IslandFlags {
     pub auto_hide_idle: AtomicBool,
     pub manual_hidden: AtomicBool,
     pub tray_reveal_trigger: AtomicBool,
+    pub auto_hide_delay_ms: AtomicU64,
+    pub top_trigger_width_px: AtomicU32,
 }
 
 impl Default for IslandFlags {
@@ -18,6 +20,8 @@ impl Default for IslandFlags {
             auto_hide_idle: AtomicBool::new(true),
             manual_hidden: AtomicBool::new(false),
             tray_reveal_trigger: AtomicBool::new(false),
+            auto_hide_delay_ms: AtomicU64::new(450),
+            top_trigger_width_px: AtomicU32::new(280),
         }
     }
 }
@@ -31,6 +35,43 @@ pub struct AppSettings {
     pub hover_to_expand: bool,
     pub auto_hide_idle: bool,
     pub auto_hide_fullscreen: bool,
+    pub auto_hide_delay_ms: u64,
+    pub top_trigger_width_px: u32,
+    pub island_opacity: u8,
+    pub accent_theme: String,
+    pub default_tab: String,
+    pub remember_last_tab: bool,
+    pub enable_media: bool,
+    pub enable_productivity: bool,
+    pub enable_wellness: bool,
+    pub enable_tools: bool,
+    pub enable_system: bool,
+    pub enable_agents: bool,
+    pub show_media_volume: bool,
+    pub show_media_ambient: bool,
+    pub default_prod_subtab: String,
+    pub show_prod_pomodoro: bool,
+    pub show_prod_tasks: bool,
+    pub show_prod_notes: bool,
+    pub show_prod_reminders: bool,
+    pub show_prod_meetings: bool,
+    pub default_tool_subtab: String,
+    pub show_tool_clipboard: bool,
+    pub show_tool_desktop: bool,
+    pub show_tool_dictation: bool,
+    pub show_sys_cpu_ram: bool,
+    pub show_sys_battery: bool,
+    pub show_sys_disks: bool,
+    pub show_sys_weather: bool,
+    pub show_agents_webhook: bool,
+    pub pill_show_clock: bool,
+    pub pill_show_weather: bool,
+    pub pill_show_hydration: bool,
+    pub pill_show_cpu: bool,
+    pub pill_show_volume_hud: bool,
+    pub pill_show_media_status: bool,
+    pub pill_show_agent_status: bool,
+    pub pill_show_meeting_countdown: bool,
     pub monitor_index: usize,
     pub top_offset: i32,
     pub weather_city: String,
@@ -61,6 +102,43 @@ impl Default for AppSettings {
             hover_to_expand: false,
             auto_hide_idle: true,
             auto_hide_fullscreen: true,
+            auto_hide_delay_ms: 450,
+            top_trigger_width_px: 280,
+            island_opacity: 90,
+            accent_theme: "ice".to_string(),
+            default_tab: "media".to_string(),
+            remember_last_tab: true,
+            enable_media: true,
+            enable_productivity: true,
+            enable_wellness: true,
+            enable_tools: true,
+            enable_system: true,
+            enable_agents: true,
+            show_media_volume: true,
+            show_media_ambient: true,
+            default_prod_subtab: "pomodoro".to_string(),
+            show_prod_pomodoro: true,
+            show_prod_tasks: true,
+            show_prod_notes: true,
+            show_prod_reminders: true,
+            show_prod_meetings: true,
+            default_tool_subtab: "clipboard".to_string(),
+            show_tool_clipboard: true,
+            show_tool_desktop: true,
+            show_tool_dictation: true,
+            show_sys_cpu_ram: true,
+            show_sys_battery: true,
+            show_sys_disks: true,
+            show_sys_weather: true,
+            show_agents_webhook: true,
+            pill_show_clock: true,
+            pill_show_weather: true,
+            pill_show_hydration: true,
+            pill_show_cpu: true,
+            pill_show_volume_hud: true,
+            pill_show_media_status: true,
+            pill_show_agent_status: true,
+            pill_show_meeting_countdown: true,
             monitor_index: 0,
             top_offset: 6,
             weather_city: "São Paulo".to_string(),
@@ -201,6 +279,12 @@ pub fn save_app_data(
     flags
         .auto_hide_idle
         .store(data.settings.auto_hide_idle, Ordering::Relaxed);
+    flags
+        .auto_hide_delay_ms
+        .store(data.settings.auto_hide_delay_ms, Ordering::Relaxed);
+    flags
+        .top_trigger_width_px
+        .store(data.settings.top_trigger_width_px, Ordering::Relaxed);
     let path = state_file_path(&app)?;
     let json = serde_json::to_string_pretty(&data)
         .map_err(|e| format!("Erro ao serializar estado: {e}"))?;

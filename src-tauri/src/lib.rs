@@ -231,8 +231,14 @@ fn spawn_hitbox_and_fullscreen_loop(
             }
 
             let mon_center_x = (mon_rect.left + mon_rect.right) as f64 / 2.0;
-            let in_top_trigger = (cursor.x as f64) >= (mon_center_x - 140.0 * scale)
-                && (cursor.x as f64) <= (mon_center_x + 140.0 * scale)
+            let half_w = (flags
+                .top_trigger_width_px
+                .load(Ordering::Relaxed)
+                .clamp(100, 600) as f64)
+                * 0.5
+                * scale;
+            let in_top_trigger = (cursor.x as f64) >= (mon_center_x - half_w)
+                && (cursor.x as f64) <= (mon_center_x + half_w)
                 && (cursor.y as f64) >= (mon_rect.top as f64 - 2.0)
                 && (cursor.y as f64) <= (mon_rect.top as f64 + 14.0 * scale);
 
@@ -257,6 +263,10 @@ fn spawn_hitbox_and_fullscreen_loop(
             }
 
             let auto_hide_idle = flags.auto_hide_idle.load(Ordering::Relaxed);
+            let delay_ms = flags
+                .auto_hide_delay_ms
+                .load(Ordering::Relaxed)
+                .clamp(150, 3000);
             if !auto_hide_idle {
                 if !revealed {
                     revealed = true;
@@ -272,7 +282,7 @@ fn spawn_hitbox_and_fullscreen_loop(
                     revealed = true;
                     let _ = app.emit("island-reveal", true);
                 }
-            } else if revealed && last_active_instant.elapsed() >= Duration::from_millis(450) {
+            } else if revealed && last_active_instant.elapsed() >= Duration::from_millis(delay_ms) {
                 revealed = false;
                 let _ = app.emit("island-reveal", false);
             }
@@ -505,6 +515,12 @@ pub fn run() {
             island_flags
                 .auto_hide_idle
                 .store(saved.settings.auto_hide_idle, Ordering::Relaxed);
+            island_flags
+                .auto_hide_delay_ms
+                .store(saved.settings.auto_hide_delay_ms, Ordering::Relaxed);
+            island_flags
+                .top_trigger_width_px
+                .store(saved.settings.top_trigger_width_px, Ordering::Relaxed);
 
             if let Some(win) = handle.get_webview_window("main") {
                 apply_tool_window_style(&win);

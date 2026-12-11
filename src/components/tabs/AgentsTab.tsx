@@ -6,6 +6,7 @@ import { AiAgentInfo, PermissionRequest } from "../../types";
 interface AgentsTabProps {
   agents: AiAgentInfo[];
   pendingPermissions: PermissionRequest[];
+  showWebhookPanel: boolean;
   onRefresh: () => void;
   onRespondPermission: (id: string, approved: boolean) => void;
 }
@@ -44,6 +45,7 @@ const WEBHOOK_PERM_CURL = `curl -X POST http://127.0.0.1:47891/permission -H "Co
 export const AgentsTab: React.FC<AgentsTabProps> = ({
   agents,
   pendingPermissions,
+  showWebhookPanel,
   onRefresh,
   onRespondPermission,
 }) => {
@@ -170,7 +172,8 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
       </div>
 
       {/* Webhook de integração */}
-      <div className="rounded-2xl bg-white/[0.03] border border-white/[0.07] overflow-hidden">
+      {showWebhookPanel && (
+        <div className="rounded-2xl bg-white/[0.03] border border-white/[0.07] overflow-hidden">
         <button
           type="button"
           onClick={() => setShowWebhook((v) => !v)}
@@ -227,6 +230,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

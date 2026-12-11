@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Bell,
@@ -119,7 +119,38 @@ export const ProductivityTab: React.FC<ProductivityTabProps> = ({
   meetings,
   onChangeMeetings,
 }) => {
-  const [sub, setSub] = useState<SubTab>("pomodoro");
+  const availableSubTabs = useMemo(
+    () =>
+      [
+        { id: "pomodoro" as SubTab, label: "Pomo", icon: Timer, enabled: settings.show_prod_pomodoro },
+        { id: "tasks" as SubTab, label: "Tarefas", icon: ListTodo, enabled: settings.show_prod_tasks },
+        { id: "notes" as SubTab, label: "Notas", icon: FileText, enabled: settings.show_prod_notes },
+        { id: "reminders" as SubTab, label: "Avisos", icon: Bell, enabled: settings.show_prod_reminders },
+        { id: "meetings" as SubTab, label: "Agenda", icon: CalendarClock, enabled: settings.show_prod_meetings },
+      ].filter((item) => item.enabled),
+    [
+      settings.show_prod_pomodoro,
+      settings.show_prod_tasks,
+      settings.show_prod_notes,
+      settings.show_prod_reminders,
+      settings.show_prod_meetings,
+    ]
+  );
+
+  const initialSub = useMemo(() => {
+    const def = settings.default_prod_subtab as SubTab;
+    return availableSubTabs.some((t) => t.id === def)
+      ? def
+      : (availableSubTabs[0]?.id ?? "pomodoro");
+  }, [settings.default_prod_subtab, availableSubTabs]);
+
+  const [sub, setSub] = useState<SubTab>(initialSub);
+
+  useEffect(() => {
+    if (availableSubTabs.length > 0 && !availableSubTabs.some((t) => t.id === sub)) {
+      setSub(availableSubTabs[0].id);
+    }
+  }, [availableSubTabs, sub]);
   const [taskInput, setTaskInput] = useState("");
   const [taskPriority, setTaskPriority] = useState<TaskItem["priority"]>("medium");
 
@@ -266,34 +297,37 @@ export const ProductivityTab: React.FC<ProductivityTabProps> = ({
 
   return (
     <div className="flex flex-col gap-2.5 h-full">
-      {/* Sub-navegação */}
-      <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-        {[
-          { id: "pomodoro" as SubTab, label: "Pomo", icon: Timer },
-          { id: "tasks" as SubTab, label: "Tarefas", icon: ListTodo },
-          { id: "notes" as SubTab, label: "Notas", icon: FileText },
-          { id: "reminders" as SubTab, label: "Avisos", icon: Bell },
-          { id: "meetings" as SubTab, label: "Agenda", icon: CalendarClock },
-        ].map((item) => {
-          const Icon = item.icon;
-          const active = sub === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSub(item.id)}
-              className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors ${
-                active
-                  ? "bg-sky-400/20 text-sky-200 border border-sky-300/25"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Icon className="w-3 h-3 shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {availableSubTabs.length === 0 ? (
+        <div className="flex-1 rounded-2xl bg-white/[0.03] border border-white/[0.06] p-6 flex items-center justify-center text-center text-xs text-slate-400">
+          Todas as sub-abas de Foco estão ocultas. Reative em Configurações &gt; Módulos.
+        </div>
+      ) : (
+        <>
+          {/* Sub-navegação */}
+          <div
+            className="grid gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/[0.06]"
+            style={{ gridTemplateColumns: `repeat(${availableSubTabs.length}, minmax(0, 1fr))` }}
+          >
+            {availableSubTabs.map((item) => {
+              const Icon = item.icon;
+              const active = sub === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSub(item.id)}
+                  className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                    active
+                      ? "bg-sky-400/20 text-sky-200 border border-sky-300/25"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <Icon className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
       {/* Pomodoro */}
       {sub === "pomodoro" && (
@@ -775,6 +809,8 @@ export const ProductivityTab: React.FC<ProductivityTabProps> = ({
             )}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

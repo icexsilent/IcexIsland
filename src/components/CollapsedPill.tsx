@@ -3,6 +3,7 @@ import { CalendarClock, Droplets, Headphones, Mic, Volume2, VolumeX } from "luci
 import {
   AiAgentInfo,
   AmbientMode,
+  AppSettings,
   HydrationState,
   MascotMood,
   MediaInfo,
@@ -15,9 +16,8 @@ import {
 import { IcexMascot } from "./IcexMascot";
 
 interface CollapsedPillProps {
+  settings: AppSettings;
   mood: MascotMood;
-  showMascot: boolean;
-  showLyricsInPill: boolean;
   media: MediaInfo;
   currentLyricLine: string | null;
   ambientPlaying: boolean;
@@ -29,7 +29,6 @@ interface CollapsedPillProps {
   pomodoro: PomodoroState;
   agents: AiAgentInfo[];
   hydration: HydrationState;
-  waterGoal: number;
   systemStats: SystemStats | null;
   weather: WeatherData | null;
   clockStr: string;
@@ -52,9 +51,8 @@ const AMBIENT_NAMES: Record<AmbientMode, string> = {
 };
 
 export const CollapsedPill: React.FC<CollapsedPillProps> = ({
+  settings,
   mood,
-  showMascot,
-  showLyricsInPill,
   media,
   currentLyricLine,
   ambientPlaying,
@@ -66,7 +64,6 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
   pomodoro,
   agents,
   hydration,
-  waterGoal,
   systemStats,
   weather,
   clockStr,
@@ -74,9 +71,11 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
   onHoverEnter,
 }) => {
   const thinkingAgent = agents.find((a) => a.status === "thinking");
+  const showMascot = settings.show_mascot;
+  const showLyricsInPill = settings.show_lyrics && settings.show_lyrics_in_pill;
 
   // 1. Volume HUD
-  if (showVolumeHud) {
+  if (showVolumeHud && settings.pill_show_volume_hud) {
     return (
       <button
         type="button"
@@ -121,7 +120,12 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
   }
 
   // 3. Reunião próxima (<= 10 min)
-  if (upcomingMeeting) {
+  if (
+    upcomingMeeting &&
+    settings.pill_show_meeting_countdown &&
+    settings.enable_productivity &&
+    settings.show_prod_meetings
+  ) {
     const mins = Math.max(1, Math.ceil((upcomingMeeting.start_at - Date.now()) / 60_000));
     return (
       <button
@@ -148,7 +152,7 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
   }
 
   // 4. Pomodoro ativo
-  if (pomodoro.running) {
+  if (pomodoro.running && settings.enable_productivity && settings.show_prod_pomodoro) {
     const pct =
       pomodoro.totalSecs > 0
         ? ((pomodoro.totalSecs - pomodoro.remainingSecs) / pomodoro.totalSecs) * 100
@@ -186,7 +190,7 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
   }
 
   // 5. Agente de IA pensando
-  if (thinkingAgent) {
+  if (thinkingAgent && settings.pill_show_agent_status && settings.enable_agents) {
     return (
       <button
         type="button"
@@ -209,7 +213,12 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
   }
 
   // 6. Mídia tocando
-  if (media.has_media && media.is_playing) {
+  if (
+    media.has_media &&
+    media.is_playing &&
+    settings.pill_show_media_status &&
+    settings.enable_media
+  ) {
     const label =
       showLyricsInPill && currentLyricLine
         ? currentLyricLine
@@ -246,7 +255,12 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
   }
 
   // 7. Som ambiente / Lo-fi ativo
-  if (ambientPlaying) {
+  if (
+    ambientPlaying &&
+    settings.pill_show_media_status &&
+    settings.enable_media &&
+    settings.show_media_ambient
+  ) {
     return (
       <button
         type="button"
@@ -273,7 +287,12 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
     );
   }
 
-  // 8. Estado ocioso padrão
+  // 8. Estado ocioso modular
+  const showWeather = settings.pill_show_weather && settings.show_sys_weather && weather !== null;
+  const showHydration = settings.pill_show_hydration && settings.enable_wellness;
+  const showCpu = settings.pill_show_cpu && settings.show_sys_cpu_ram && systemStats !== null;
+  const hasRightWidgets = showWeather || showHydration || showCpu;
+
   return (
     <button
       type="button"
@@ -287,26 +306,36 @@ export const CollapsedPill: React.FC<CollapsedPillProps> = ({
         ) : (
           <span className="w-2 h-2 rounded-full bg-sky-400/80" />
         )}
-        <span className="text-xs font-semibold tabular-nums text-slate-100">{clockStr}</span>
-      </div>
-
-      <div className="flex items-center gap-1.5 text-[10.5px] text-slate-300/90 tabular-nums">
-        {weather && <span>{Math.round(weather.temperature)}°</span>}
-        <span
-          className="px-1.5 py-0.5 rounded-full bg-sky-400/12 text-sky-200 flex items-center gap-0.5 text-[10px]"
-          title="Hidratação de hoje"
-        >
-          <Droplets className="w-2.5 h-2.5 text-sky-300" />
-          <span>
-            {hydration.cups}/{waterGoal}
-          </span>
-        </span>
-        {systemStats && (
-          <span className="px-1.5 py-0.5 rounded-full bg-white/8 text-[10px] text-slate-200">
-            {Math.round(systemStats.cpu_percent)}%
-          </span>
+        {settings.pill_show_clock ? (
+          <span className="text-xs font-semibold tabular-nums text-slate-100">{clockStr}</span>
+        ) : (
+          !hasRightWidgets && (
+            <span className="text-[11px] font-semibold text-sky-200">IcexIsland</span>
+          )
         )}
       </div>
+
+      {hasRightWidgets && (
+        <div className="flex items-center gap-1.5 text-[10.5px] text-slate-300/90 tabular-nums">
+          {showWeather && <span>{Math.round(weather!.temperature)}°</span>}
+          {showHydration && (
+            <span
+              className="px-1.5 py-0.5 rounded-full bg-sky-400/12 text-sky-200 flex items-center gap-0.5 text-[10px]"
+              title="Hidratação de hoje"
+            >
+              <Droplets className="w-2.5 h-2.5 text-sky-300" />
+              <span>
+                {hydration.cups}/{settings.water_goal_cups}
+              </span>
+            </span>
+          )}
+          {showCpu && (
+            <span className="px-1.5 py-0.5 rounded-full bg-white/8 text-[10px] text-slate-200">
+              {Math.round(systemStats!.cpu_percent)}%
+            </span>
+          )}
+        </div>
+      )}
     </button>
   );
 };

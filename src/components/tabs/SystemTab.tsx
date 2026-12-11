@@ -12,9 +12,10 @@ import {
   Sun,
   Wind,
 } from "lucide-react";
-import { SystemStats, WeatherData } from "../../types";
+import { AppSettings, SystemStats, WeatherData } from "../../types";
 
 interface SystemTabProps {
+  settings: AppSettings;
   stats: SystemStats | null;
   weather: WeatherData | null;
   cityName: string;
@@ -23,15 +24,29 @@ interface SystemTabProps {
 }
 
 export const SystemTab: React.FC<SystemTabProps> = ({
+  settings,
   stats,
   weather,
   cityName,
   weatherLoading,
   onRefreshWeather,
 }) => {
+  const anyVisible =
+    settings.show_sys_cpu_ram ||
+    settings.show_sys_battery ||
+    settings.show_sys_disks ||
+    settings.show_sys_weather;
+
   return (
     <div className="flex flex-col gap-2.5 h-full overflow-y-auto icex-scroll pr-0.5">
+      {!anyVisible && (
+        <div className="flex-1 rounded-2xl bg-white/[0.03] border border-white/[0.06] p-6 flex items-center justify-center text-center text-xs text-slate-400">
+          Todos os cards de Sistema estão ocultos. Reative em Configurações &gt; Módulos.
+        </div>
+      )}
+
       {/* CPU + RAM */}
+      {settings.show_sys_cpu_ram && (
       <div className="grid grid-cols-2 gap-2">
         <div className="p-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.07]">
           <div className="flex items-center justify-between mb-1.5">
@@ -74,8 +89,10 @@ export const SystemTab: React.FC<SystemTabProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Bateria */}
+      {settings.show_sys_battery && (
       <div className="px-3 py-2 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs text-slate-200">
           {stats?.battery.has_battery ? (
@@ -101,8 +118,10 @@ export const SystemTab: React.FC<SystemTabProps> = ({
           {stats?.battery.has_battery ? `${stats.battery.percent}%` : "AC"}
         </span>
       </div>
+      )}
 
       {/* Discos */}
+      {settings.show_sys_disks && (
       <div className="p-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex flex-col gap-2">
         <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold flex items-center gap-1.5">
           <HardDrive className="w-3.5 h-3.5 text-sky-300" />
@@ -131,8 +150,10 @@ export const SystemTab: React.FC<SystemTabProps> = ({
           <div className="text-xs text-slate-500">Carregando discos...</div>
         )}
       </div>
+      )}
 
       {/* Clima */}
+      {settings.show_sys_weather && (
       <div className="p-3 rounded-2xl bg-gradient-to-br from-sky-500/12 to-blue-900/20 border border-sky-300/18">
         <div className="flex items-start justify-between">
           <div>
@@ -182,6 +203,7 @@ export const SystemTab: React.FC<SystemTabProps> = ({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

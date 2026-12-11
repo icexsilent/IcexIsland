@@ -60,6 +60,14 @@ function todayKey(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+const ACCENT_BORDER_MAP: Record<string, string> = {
+  ice: "rgba(155, 231, 255, 0.22)",
+  emerald: "rgba(52, 211, 153, 0.28)",
+  violet: "rgba(167, 139, 250, 0.28)",
+  amber: "rgba(251, 191, 36, 0.28)",
+  rose: "rgba(251, 113, 133, 0.28)",
+};
+
 const DEFAULT_SETTINGS: AppSettings = {
   show_mascot: true,
   show_lyrics: false,
@@ -67,6 +75,43 @@ const DEFAULT_SETTINGS: AppSettings = {
   hover_to_expand: false,
   auto_hide_idle: true,
   auto_hide_fullscreen: true,
+  auto_hide_delay_ms: 450,
+  top_trigger_width_px: 280,
+  island_opacity: 90,
+  accent_theme: "ice",
+  default_tab: "media",
+  remember_last_tab: true,
+  enable_media: true,
+  enable_productivity: true,
+  enable_wellness: true,
+  enable_tools: true,
+  enable_system: true,
+  enable_agents: true,
+  show_media_volume: true,
+  show_media_ambient: true,
+  default_prod_subtab: "pomodoro",
+  show_prod_pomodoro: true,
+  show_prod_tasks: true,
+  show_prod_notes: true,
+  show_prod_reminders: true,
+  show_prod_meetings: true,
+  default_tool_subtab: "clipboard",
+  show_tool_clipboard: true,
+  show_tool_desktop: true,
+  show_tool_dictation: true,
+  show_sys_cpu_ram: true,
+  show_sys_battery: true,
+  show_sys_disks: true,
+  show_sys_weather: true,
+  show_agents_webhook: true,
+  pill_show_clock: true,
+  pill_show_weather: true,
+  pill_show_hydration: true,
+  pill_show_cpu: true,
+  pill_show_volume_hud: true,
+  pill_show_media_status: true,
+  pill_show_agent_status: true,
+  pill_show_meeting_countdown: true,
   monitor_index: 0,
   top_offset: 6,
   weather_city: "São Paulo",
@@ -222,6 +267,24 @@ export function App() {
         setNextWaterAt(Date.now() + mergedSettings.water_reminder_min * 60_000);
         setNextEyeAt(Date.now() + mergedSettings.eye_care_interval_min * 60_000);
         setNextStretchAt(Date.now() + mergedSettings.stretch_interval_min * 60_000);
+        const startTab = mergedSettings.default_tab as IslandTab;
+        const tabEnabledMap: Record<IslandTab, boolean> = {
+          media: mergedSettings.enable_media,
+          productivity: mergedSettings.enable_productivity,
+          wellness: mergedSettings.enable_wellness,
+          tools: mergedSettings.enable_tools,
+          system: mergedSettings.enable_system,
+          agents: mergedSettings.enable_agents,
+          settings: true,
+        };
+        if (tabEnabledMap[startTab]) {
+          setActiveTab(startTab);
+        } else {
+          const first = (["media", "productivity", "wellness", "tools", "system", "agents"] as IslandTab[]).find(
+            (t) => tabEnabledMap[t]
+          );
+          setActiveTab(first ?? "settings");
+        }
         setPomodoro({
           phase: "focus",
           running: false,
@@ -513,12 +576,14 @@ export function App() {
       }
 
       // Reuniões começando (<= 1 min)
-      const startingMeet = data.meetings.find(
-        (m) => !m.dismissed && m.start_at <= nowMs + 60_000 && m.start_at >= nowMs - 5 * 60_000
-      );
-      if (startingMeet && (!activeMeeting || activeMeeting.id !== startingMeet.id)) {
-        setActiveMeeting(startingMeet);
-        if (data.settings.sound_enabled) playReminderChime();
+      if (data.settings.enable_productivity && data.settings.show_prod_meetings) {
+        const startingMeet = data.meetings.find(
+          (m) => !m.dismissed && m.start_at <= nowMs + 60_000 && m.start_at >= nowMs - 5 * 60_000
+        );
+        if (startingMeet && (!activeMeeting || activeMeeting.id !== startingMeet.id)) {
+          setActiveMeeting(startingMeet);
+          if (data.settings.sound_enabled) playReminderChime();
+        }
       }
 
       // Contagem do descanso de olhos (20-20-20)
@@ -535,7 +600,7 @@ export function App() {
           }
           return { kind: "eye", remainingSecs: cur.remainingSecs - 1 };
         });
-      } else if (!wellnessAlert && !expanded) {
+      } else if (!wellnessAlert && !expanded && data.settings.enable_wellness) {
         if (data.settings.eye_care_enabled && nowMs >= nextEyeAt) {
           setWellnessAlert({ kind: "eye", remainingSecs: 20 });
           if (data.settings.sound_enabled) playReminderChime();
@@ -560,6 +625,9 @@ export function App() {
     data.settings.eye_care_interval_min,
     data.settings.water_reminder_enabled,
     data.settings.stretch_enabled,
+    data.settings.enable_wellness,
+    data.settings.enable_productivity,
+    data.settings.show_prod_meetings,
     activeReminder,
     activeMeeting,
     wellnessAlert,
@@ -785,28 +853,86 @@ export function App() {
     id: IslandTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-  }[] = [
-    { id: "media", label: "Mídia", icon: Music2 },
-    { id: "productivity", label: "Foco", icon: CheckSquare },
-    { id: "wellness", label: "Saúde", icon: HeartPulse },
-    { id: "tools", label: "Ferram.", icon: Wrench },
-    { id: "system", label: "Sistema", icon: Activity },
-    { id: "agents", label: "Agentes", icon: Bot },
-  ];
+  }[] = useMemo(
+    () =>
+      [
+        { id: "media" as IslandTab, label: "Mídia", icon: Music2, enabled: data.settings.enable_media },
+        { id: "productivity" as IslandTab, label: "Foco", icon: CheckSquare, enabled: data.settings.enable_productivity },
+        { id: "wellness" as IslandTab, label: "Saúde", icon: HeartPulse, enabled: data.settings.enable_wellness },
+        { id: "tools" as IslandTab, label: "Ferram.", icon: Wrench, enabled: data.settings.enable_tools },
+        { id: "system" as IslandTab, label: "Sistema", icon: Activity, enabled: data.settings.enable_system },
+        { id: "agents" as IslandTab, label: "Agentes", icon: Bot, enabled: data.settings.enable_agents },
+      ].filter((t) => t.enabled),
+    [
+      data.settings.enable_media,
+      data.settings.enable_productivity,
+      data.settings.enable_wellness,
+      data.settings.enable_tools,
+      data.settings.enable_system,
+      data.settings.enable_agents,
+    ]
+  );
+
+  // Redireciona se a aba ativa for desativada nas configurações
+  useEffect(() => {
+    if (activeTab !== "settings" && !mainTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(mainTabs[0]?.id ?? "settings");
+    }
+  }, [activeTab, mainTabs]);
+
+  // Atualiza tempo do Pomodoro parado quando o padrão for editado
+  useEffect(() => {
+    setPomodoro((prev) => {
+      if (prev.running) return prev;
+      const mins =
+        prev.phase === "focus"
+          ? data.settings.pomodoro_focus_min
+          : prev.phase === "short"
+            ? data.settings.pomodoro_short_min
+            : data.settings.pomodoro_long_min;
+      const secs = mins * 60;
+      if (prev.totalSecs === secs) return prev;
+      return { ...prev, remainingSecs: secs, totalSecs: secs };
+    });
+  }, [
+    data.settings.pomodoro_focus_min,
+    data.settings.pomodoro_short_min,
+    data.settings.pomodoro_long_min,
+  ]);
+
+  const openIsland = useCallback(() => {
+    touchInteraction();
+    if (!data.settings.remember_last_tab) {
+      const target = data.settings.default_tab as IslandTab;
+      if (target === "settings" || mainTabs.some((t) => t.id === target)) {
+        setActiveTab(target);
+      } else {
+        setActiveTab(mainTabs[0]?.id ?? "settings");
+      }
+    }
+    setExpanded(true);
+  }, [touchInteraction, data.settings.remember_last_tab, data.settings.default_tab, mainTabs]);
+
+  const bgAlpha = Math.max(0.6, Math.min(1, data.settings.island_opacity / 100));
+  const borderColor = ACCENT_BORDER_MAP[data.settings.accent_theme] ?? ACCENT_BORDER_MAP.ice;
 
   return (
     <div className="w-screen h-screen flex justify-center items-start bg-transparent pointer-events-none">
       <div
         ref={islandRef}
         onMouseDown={touchInteraction}
-        style={{
-          width: `${shellWidth}px`,
-          height: `${shellHeight}px`,
-          borderRadius: `${shellRadius}px`,
-          opacity: isVisible ? 1 : 0,
-          transform: isVisible ? "translateY(0) scale(1)" : "translateY(-130%) scale(0.86)",
-          pointerEvents: isVisible ? "auto" : "none",
-        }}
+        style={
+          {
+            width: `${shellWidth}px`,
+            height: `${shellHeight}px`,
+            borderRadius: `${shellRadius}px`,
+            opacity: isVisible ? 1 : 0,
+            transform: isVisible ? "translateY(0) scale(1)" : "translateY(-130%) scale(0.86)",
+            pointerEvents: isVisible ? "auto" : "none",
+            "--icex-bg-alpha": String(bgAlpha),
+            "--icex-border-color": borderColor,
+          } as React.CSSProperties
+        }
         className="icex-island-shell overflow-hidden flex flex-col"
       >
         {!expanded ? (
@@ -861,9 +987,8 @@ export function App() {
             />
           ) : (
             <CollapsedPill
+              settings={data.settings}
               mood={mascotMood}
-              showMascot={data.settings.show_mascot}
-              showLyricsInPill={data.settings.show_lyrics && data.settings.show_lyrics_in_pill}
               media={media}
               currentLyricLine={currentLyricLine}
               ambientPlaying={ambientPlaying}
@@ -875,18 +1000,14 @@ export function App() {
               pomodoro={pomodoro}
               agents={agents}
               hydration={data.hydration}
-              waterGoal={data.settings.water_goal_cups}
               systemStats={systemStats}
               weather={weather}
               clockStr={clockStr}
-              onExpand={() => {
-                touchInteraction();
-                setExpanded(true);
-              }}
+              onExpand={openIsland}
               onHoverEnter={() => {
                 touchInteraction();
                 if (data.settings.hover_to_expand) {
-                  setExpanded(true);
+                  openIsland();
                 }
               }}
             />
@@ -961,6 +1082,8 @@ export function App() {
                   lyricsLoading={lyricsLoading}
                   activeLyricIndex={activeLyricIndex}
                   showLyrics={data.settings.show_lyrics}
+                  showVolume={data.settings.show_media_volume}
+                  showAmbient={data.settings.show_media_ambient}
                   onToggleShowLyrics={() =>
                     setData((prev) => ({
                       ...prev,
@@ -1050,8 +1173,8 @@ export function App() {
 
               {activeTab === "tools" && (
                 <ToolsTab
+                  settings={data.settings}
                   clipboardHistory={data.clipboard_history}
-                  clipboardMonitorEnabled={data.settings.clipboard_monitor_enabled}
                   onChangeClipboardHistory={(clipboard_history) =>
                     setData((prev) => ({ ...prev, clipboard_history }))
                   }
@@ -1096,6 +1219,7 @@ export function App() {
 
               {activeTab === "system" && (
                 <SystemTab
+                  settings={data.settings}
                   stats={systemStats}
                   weather={weather}
                   cityName={data.settings.weather_city}
@@ -1108,6 +1232,7 @@ export function App() {
                 <AgentsTab
                   agents={agents}
                   pendingPermissions={pendingPermissions}
+                  showWebhookPanel={data.settings.show_agents_webhook}
                   onRefresh={() => {
                     void invoke<AiAgentInfo[]>("get_ai_agents").then(setAgents);
                   }}
@@ -1125,6 +1250,19 @@ export function App() {
                       settings: { ...prev.settings, ...patch },
                     }))
                   }
+                  onResetDefaults={() => {
+                    setData((prev) => ({
+                      ...prev,
+                      settings: {
+                        ...DEFAULT_SETTINGS,
+                        start_with_windows: prev.settings.start_with_windows,
+                      },
+                    }));
+                    void invoke("reposition_island", {
+                      monitorIndex: DEFAULT_SETTINGS.monitor_index,
+                      topOffset: DEFAULT_SETTINGS.top_offset,
+                    });
+                  }}
                 />
               )}
             </div>
